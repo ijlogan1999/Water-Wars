@@ -13,7 +13,7 @@
 //      the other crew defends its own zone. The carrier can shoot. If the carrier
 //      is soaked the flag drops; only attackers can pick it up again.
 //   4. Plant: stand in the other crew's zone and hold E for 7 s (an enemy hit starts
-//      you over). It bursts at once: the attackers win the round (+1 point).
+//      you over). The attackers win the round at once (+1 point). No fuse.
 //      Soak the whole other crew: you win the round. 10:00 with no plant: the
 //      defenders win. Nobody grabbed the flag in 10:00: nobody scores.
 //   First crew to 11 points wins. If both get there in the same round, the round's
@@ -435,10 +435,9 @@ namespace WaterWars
             PlantProgress += dt;
             if (PlantProgress < Tuning.FlagPlantSeconds) return;
 
-            // Planted: it bursts right away and the attackers win.
+            // Planted: the flag stays standing in their yard and the attackers win right away.
             Vector3 at = carrier.transform.position + carrier.transform.forward * 0.8f;
             Big.Plant(zone, at);
-            Big.MarkBurst();
             Planter = null;
             PlantProgress = 0f;
             carrier.AddUltPoints(1);

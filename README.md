@@ -115,10 +115,13 @@ screen.
   starts on a stand in the middle. Hold E next to it for 6 s to grab it (an
   enemy splash starts you over). Your crew attacks for the rest of the round
   and gets 1 point. Carry it to the other crew's zone (tinted their color)
-  and hold E for 7 s: it bursts and you win the round (1 point). The carrier
+  and hold E for 7 s: you win the round on the spot (1 point). The carrier
   can shoot; if they're soaked the flag drops and only attackers can pick it
   up. No respawns; soaking the whole other crew also wins. 10:00 with no plant:
-  the defenders win. First to 11 points.
+  the defenders win. First to 11 points. Money carries over between rounds;
+  if you lived through the round you keep your gear, if you got soaked you
+  start the next round with just your sidearm. For now the flag looks like a
+  plain yellow flag on a pole (it can be rethemed later).
 * **Big Splash** (the other six maps): 30 s allowance phase, 1:40 rounds, 4 s plant, 40 s fuse,
   7 s disarm with a 3.5 s checkpoint, "Streetlights" when time runs out,
   first to 7, sides swap after round 6, sudden death at 6-6.
