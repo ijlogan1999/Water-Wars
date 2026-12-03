@@ -1,6 +1,26 @@
 // RoundManager.cs
 // ---------------------------------------------------------------------------
-// The referee. It runs the Big Splash match from start to finish:
+// The referee. It runs the match from start to finish. There are two modes
+// (Tuning.Mode); Flag Rush is the main one.
+//
+// FLAG RUSH (on a Flag Rush map such as Juniper Green)
+//   1. Pick your hero, then the allowance phase, like below. Each crew waits on
+//      its own street. Everything from last round is gone; the flag (the Big One)
+//      is back on its stand in the middle.
+//   2. Rush: both crews run for the flag. Hold E next to it for 6 s to grab it.
+//      An enemy hit (or stepping away) starts you over.
+//   3. Whoever grabs it: their crew attacks for the rest of the round (+1 point),
+//      the other crew defends its own zone. The carrier can shoot. If the carrier
+//      is soaked the flag drops; only attackers can pick it up again.
+//   4. Plant: stand in the other crew's zone and hold E for 7 s (an enemy hit starts
+//      you over). It bursts at once: the attackers win the round (+1 point).
+//      Soak the whole other crew: you win the round. 10:00 with no plant: the
+//      defenders win. Nobody grabbed the flag in 10:00: nobody scores.
+//   First crew to 11 points wins. If both get there in the same round, the round's
+//   winner takes the match. Crews keep their side all match (the map is the same
+//   both ways round).
+//
+// BIG SPLASH (the old mode, on the other six maps):
 //
 //   1. Pick your hero. The bots take the other heroes (no two kids share one).
 //   2. Allowance phase (30 s): buy toys, towels, balloons and ability charges. Nobody
@@ -50,13 +70,24 @@ namespace WaterWars
         public Kid Planter { get; private set; }
         public Kid Disarmer { get; private set; }
 
+        // Flag Rush: who is grabbing the flag right now, and how far along they are (seconds).
+        public bool FlagRush { get { return Map != null && Map.FlagRush; } }
+        public bool RolesDecided { get; private set; }   // false until someone grabs the flag (always true in Big Splash)
+        public Team? LastRoundWinner { get; private set; }
+        readonly Dictionary<Kid, float> grabProgress = new Dictionary<Kid, float>();
+        readonly Dictionary<Kid, float> grabStartedAt = new Dictionary<Kid, float>();
+        float plantStartedAt;
+        public float GrabProgress(Kid k) { float p; return grabProgress.TryGetValue(k, out p) ? p : -1f; }
+        public float PlantSeconds { get { return FlagRush ? Tuning.FlagPlantSeconds : Tuning.PlantSeconds; } }
+        public int PointsToWin { get { return FlagRush ? Tuning.PointsToWin : Tuning.RoundsToWin; } }
+
         // Hints the bots read.
         public Site AttackPlan { get; private set; }   // the site attacking bots go for this round
         public Site HotSite { get; private set; }      // a site where defenders are getting soaked
 
         public bool CombatAllowed { get { return Phase == Phase.Play; } }
         public bool MovementLocked { get { return Phase == Phase.HeroSelect || Phase == Phase.Buy || Phase == Phase.MatchOver; } }
-        public bool IsInteracting(Kid k) { return k != null && (k == Planter || k == Disarmer); }
+        public bool IsInteracting(Kid k) { return k != null && (k == Planter || k == Disarmer || grabProgress.ContainsKey(k)); }
 
         // Messages for the HUD.
         public string Banner { get; private set; }
@@ -88,6 +119,7 @@ namespace WaterWars
 
             // Stand everyone at their spawns while you pick a hero.
             Attackers = Tuning.YouStartOnDefense ? Team.Teal : Team.Orange;
+            RolesDecided = !FlagRush;
             PlaceEveryone(false);
             Phase = Phase.HeroSelect;
         }
@@ -116,6 +148,7 @@ namespace WaterWars
             }
             Score[0] = Score[1] = 0;
             lossStreak[0] = lossStreak[1] = 0;
+            LastRoundWinner = null;
             Round = 1;
             StartRound();
         }
@@ -127,6 +160,7 @@ namespace WaterWars
         {
             HeroWorld.Clear();   // throw away last round's fans, walls, traps and clouds
             if (Tuning.NewMapEachRound && Round > 1) Map = GameBootstrap.RegenerateMap();
+            if (FlagRush) { StartFlagRound(); return; }
             SuddenDeath = Round > Tuning.SwapSidesAfterRound * 2;
             // You are on Orange. FirstAttackers is whoever attacks in the first half.
             Team firstAttackers = Tuning.YouStartOnDefense ? Team.Teal : Team.Orange;
@@ -174,8 +208,47 @@ namespace WaterWars
             ShowBanner((SuddenDeath ? "SUDDEN DEATH" : "Round " + Round) + "\n" + side, 5f);
         }
 
+        void StartFlagRound()
+        {
+            // Nobody attacks yet: both crews start on their own street, the flag sits in the middle.
+            SuddenDeath = false;
+            RolesDecided = false;
+            Attackers = Team.Orange;   // a placeholder until someone grabs the flag (check RolesDecided first)
+            PlaceEveryone(true);
+            Big.PlaceOnStand(Map.FlagSpot);
+            grabProgress.Clear();
+            grabStartedAt.Clear();
+            PlantProgress = 0f;
+            Planter = null;
+            Disarmer = null;
+            HotSite = null;
+            AttackPlan = null;
+
+            Phase = Phase.Buy;
+            PhaseTimeLeft = Tuning.BuyPhaseSeconds;
+            foreach (var k in Kids)
+            {
+                var brain = k.GetComponent<BotBrain>();
+                if (brain != null) brain.OnRoundStart();
+            }
+            ShowBanner("Round " + Round + "\nRUSH: grab the flag in the middle (hold E)", 5f);
+        }
+
         void PlaceEveryone(bool newRound)
         {
+            if (FlagRush)
+            {
+                // Each crew on its own side of the map, facing the flag.
+                int o = 0, t = 0;
+                foreach (var k in Kids)
+                {
+                    var spots = Map.SpawnsOf(k.Team);
+                    Vector3 spawn = spots[(k.Team == Team.Orange ? o++ : t++) % spots.Count];
+                    bool kept = newRound && survivedLastRound.ContainsKey(k) && survivedLastRound[k];
+                    k.ResetForRound(spawn, Map.FacingOf(k.Team), kept);
+                }
+                return;
+            }
             int a = 0, d = 0;
             foreach (var k in Kids)
             {
@@ -202,8 +275,8 @@ namespace WaterWars
                     if (PhaseTimeLeft <= 0f)
                     {
                         Phase = Phase.Play;
-                        PhaseTimeLeft = Tuning.RoundSeconds;
-                        ShowBanner("GO!", 1.5f);
+                        PhaseTimeLeft = FlagRush ? Tuning.FlagRoundSeconds : Tuning.RoundSeconds;
+                        ShowBanner(FlagRush ? "GO! Get the flag!" : "GO!", 1.5f);
                     }
                     break;
 
@@ -220,6 +293,7 @@ namespace WaterWars
 
         void UpdatePlay(float dt)
         {
+            if (FlagRush) { UpdateFlagPlay(dt); return; }
             HandleBigOnePickup();
             HandlePlanting(dt);
             if (Phase != Phase.Play) return;
@@ -256,6 +330,122 @@ namespace WaterWars
             }
             if (defendersUp == 0) EndRound(Attackers, "Every defender got soaked!");
             else if (attackersUp == 0 && Big.State != BigOneState.Planted) EndRound(Defenders, "Every attacker got soaked!");
+        }
+
+        // =====================================================================
+        // Flag Rush
+        // =====================================================================
+        void UpdateFlagPlay(float dt)
+        {
+            if (!RolesDecided) HandleGrab(dt);
+            else
+            {
+                HandleBigOnePickup();
+                HandleFlagPlant(dt);
+            }
+            if (Phase != Phase.Play) return;
+
+            PhaseTimeLeft -= dt;
+            if (PhaseTimeLeft <= 0f)
+            {
+                if (RolesDecided) EndRound(Defenders, "The streetlights came on. Everybody home! The defenders held.");
+                else EndRoundDraw("The streetlights came on and nobody grabbed the flag. No points.");
+                return;
+            }
+
+            // A crew with nobody left loses, whether or not anyone has grabbed the flag yet.
+            int orangeUp = AliveCount(Team.Orange), tealUp = AliveCount(Team.Teal);
+            if (orangeUp == 0 || tealUp == 0)
+            {
+                Team winner = orangeUp == 0 ? Team.Teal : Team.Orange;
+                EndRound(winner, "Every kid on the " + TeamInfo.Name(TeamInfo.Other(winner)) + " got soaked!");
+            }
+        }
+
+        /// True if an enemy splashed this kid after `since` (even if a towel soaked it up).
+        static bool HitByEnemySince(Kid k, float since)
+        {
+            return k.LastHitTime > since && (k.LastAttacker == null || k.LastAttacker.Team != k.Team);
+        }
+
+        void HandleGrab(float dt)
+        {
+            if (Big.State != BigOneState.OnStand) return;
+            Kid winner = null;
+            foreach (var k in Kids)
+            {
+                Vector3 d = k.transform.position - Big.Position;
+                bool trying = k.Alive && k.WantsInteract && Mathf.Abs(d.y) < 2.5f && new Vector2(d.x, d.z).magnitude <= Tuning.FlagReach;
+                if (!trying) { grabProgress.Remove(k); grabStartedAt.Remove(k); continue; }
+                if (!grabProgress.ContainsKey(k)) { grabProgress[k] = 0f; grabStartedAt[k] = Time.time; }
+                if (HitByEnemySince(k, grabStartedAt[k]))
+                {
+                    // Splashed: start over.
+                    grabProgress[k] = 0f;
+                    grabStartedAt[k] = Time.time;
+                    continue;
+                }
+                grabProgress[k] += dt;
+                if (grabProgress[k] >= Tuning.FlagGrabSeconds && winner == null) winner = k;
+            }
+            if (winner != null) ClaimFlag(winner);
+        }
+
+        void ClaimFlag(Kid k)
+        {
+            grabProgress.Clear();
+            grabStartedAt.Clear();
+            RolesDecided = true;
+            Attackers = k.Team;
+            Score[(int)k.Team]++;                       // +1 point for grabbing the flag
+            Big.GiveTo(k);
+            k.AddUltPoints(1);
+            PlantProgress = 0f;
+            Planter = null;
+            AddFeed(k.DisplayName + " grabbed the flag! +1 " + TeamInfo.Name(k.Team));
+            string you = Player.Team == Attackers
+                ? "You ATTACK: carry the flag to " + Map.ZoneOf(Defenders).Name + " and hold E"
+                : "You DEFEND: keep them out of " + Map.ZoneOf(Defenders).Name + ". You can't pick the flag up.";
+            ShowBanner(TeamInfo.Name(k.Team) + " has the flag!\n" + you, 4f);
+            foreach (var kid in Kids)
+            {
+                var brain = kid.GetComponent<BotBrain>();
+                if (brain != null) brain.OnRolesDecided();
+            }
+        }
+
+        void HandleFlagPlant(float dt)
+        {
+            var carrier = Big.State == BigOneState.Carried ? Big.Carrier : null;
+            Site zone = Map.ZoneOf(Defenders);   // you plant in the other crew's zone, never your own
+            bool planting = carrier != null && carrier.WantsInteract && carrier.Alive && carrier.Grounded && zone.Contains(carrier.transform.position);
+            if (!planting)
+            {
+                PlantProgress = 0f;
+                Planter = null;
+                return;
+            }
+            if (Planter != carrier) { Planter = carrier; PlantProgress = 0f; plantStartedAt = Time.time; }
+            if (HitByEnemySince(carrier, plantStartedAt))
+            {
+                PlantProgress = 0f;                 // splashed: start over
+                plantStartedAt = Time.time;
+                return;
+            }
+            PlantProgress += dt;
+            if (PlantProgress < Tuning.FlagPlantSeconds) return;
+
+            // Planted: it bursts right away and the attackers win.
+            Vector3 at = carrier.transform.position + carrier.transform.forward * 0.8f;
+            Big.Plant(zone, at);
+            Big.MarkBurst();
+            Planter = null;
+            PlantProgress = 0f;
+            carrier.AddUltPoints(1);
+            foreach (var k in Kids) if (k.Team == Attackers) k.Money = Mathf.Min(Tuning.MaxMoney, k.Money + Tuning.PlantReward);
+            AddFeed(carrier.DisplayName + " planted the flag in " + zone.Name + "!");
+            EndRound(Attackers, carrier.DisplayName + " planted the flag in " + zone.Name + "!");
+            WaterShots.Splash(at + Vector3.up, WaterShots.WaterColor, 60, 9f);
         }
 
         void HandleBigOnePickup()
@@ -335,12 +525,14 @@ namespace WaterWars
             if (Big.Carrier == victim)
             {
                 Big.Drop(victim.transform.position);
-                AddFeed(victim.DisplayName + " dropped the Big One");
+                AddFeed(victim.DisplayName + (FlagRush ? " dropped the flag" : " dropped the Big One"));
             }
+            grabProgress.Remove(victim);
+            grabStartedAt.Remove(victim);
 
             // Send them to their crew's curb.
-            bool attacking = victim.Team == Attackers;
-            var curb = attacking ? Map.AttackerCurb : Map.DefenderCurb;
+            bool attacking = RolesDecided && victim.Team == Attackers;
+            var curb = FlagRush ? Map.CurbOf(victim.Team) : attacking ? Map.AttackerCurb : Map.DefenderCurb;
             int seat = 0;
             foreach (var k in Kids) if (k.IsOut && k.Team == victim.Team) seat++;
             Vector3 where = victim.transform.position;
@@ -355,14 +547,33 @@ namespace WaterWars
             else AddFeed(victim.DisplayName + " got drenched");
 
             // Defenders being soaked near a site makes the other defenders rotate there.
-            if (!attacking)
+            if (!attacking && !FlagRush)
                 foreach (var s in Map.Sites)
                     if (Vector3.Distance(s.Center, where) < 25f) HotSite = s;
+        }
+
+        /// Flag Rush: nobody grabbed the flag before time ran out. No points, both crews get loss money.
+        void EndRoundDraw(string reason)
+        {
+            if (Phase != Phase.Play) return;
+            Phase = Phase.RoundOver;
+            PhaseTimeLeft = Tuning.RoundOverSeconds;
+            Planter = null;
+            Disarmer = null;
+            LastRoundWinner = null;
+            foreach (var k in Kids)
+            {
+                k.Money = Mathf.Min(Tuning.MaxMoney, k.Money + Tuning.LossMoney);
+                k.AddUltPoints(1);
+                survivedLastRound[k] = k.Alive;
+            }
+            ShowBanner("NO WINNER\n" + reason, Tuning.RoundOverSeconds);
         }
 
         void EndRound(Team winner, string reason)
         {
             if (Phase != Phase.Play) return;
+            LastRoundWinner = winner;
             Phase = Phase.RoundOver;
             PhaseTimeLeft = Tuning.RoundOverSeconds;
             Planter = null;
@@ -382,11 +593,25 @@ namespace WaterWars
             }
 
             bool youWon = winner == Player.Team;
-            ShowBanner((youWon ? "ROUND WON" : "ROUND LOST") + "\n" + reason, Tuning.RoundOverSeconds);
+            ShowBanner((youWon ? "ROUND WON" : "ROUND LOST") + (FlagRush ? " (+1 " + TeamInfo.Name(winner) + ")" : "") + "\n" + reason, Tuning.RoundOverSeconds);
         }
 
         void NextRound()
         {
+            if (FlagRush)
+            {
+                // First to 11 points. Both there at once (one grabbed, the other won the round): the round's winner.
+                if (Score[0] >= Tuning.PointsToWin || Score[1] >= Tuning.PointsToWin)
+                {
+                    Phase = Phase.MatchOver;
+                    Team champ = Score[0] > Score[1] ? Team.Orange : Score[1] > Score[0] ? Team.Teal : LastRoundWinner ?? Team.Orange;
+                    ShowBanner((champ == Player.Team ? "YOU WIN THE MATCH!" : TeamInfo.Name(champ) + " wins the match") + "\n" + Score[0] + " - " + Score[1], 9999f);
+                    return;
+                }
+                Round++;
+                StartRound();   // no half time: the map is the same from both sides
+                return;
+            }
             if (Score[0] >= Tuning.RoundsToWin || Score[1] >= Tuning.RoundsToWin)
             {
                 Phase = Phase.MatchOver;

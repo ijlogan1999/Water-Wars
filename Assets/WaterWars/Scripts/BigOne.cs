@@ -9,6 +9,12 @@
 // Disarming (defenders): stand next to it and hold E for 7 seconds. Once you
 // pass the halfway checkpoint (3.5 s), letting go doesn't lose that progress.
 //
+// FLAG RUSH: the Big One is the flag. It starts each round sitting on a stand
+// in the middle of the map (OnStand). Hold E next to it for 6 seconds to grab
+// it; your crew attacks. Plant it in the other crew's zone (hold E for 7
+// seconds) and it bursts right away: no fuse, no disarm. Only attackers can
+// pick it up after it is dropped.
+//
 // The RoundManager decides who is holding E and calls the methods here.
 // ---------------------------------------------------------------------------
 
@@ -16,7 +22,7 @@ using UnityEngine;
 
 namespace WaterWars
 {
-    public enum BigOneState { Carried, Dropped, Planted, Burst, Disarmed }
+    public enum BigOneState { Carried, Dropped, Planted, Burst, Disarmed, OnStand }
 
     public class BigOne : MonoBehaviour
     {
@@ -59,6 +65,32 @@ namespace WaterWars
             // Don't block your own view with the balloon on your back.
             var r = balloon.GetComponent<Renderer>();
             r.shadowCastingMode = kid.IsPlayer ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        /// Flag Rush: put it back on its stand in the middle of the map (start of each round).
+        public void PlaceOnStand(Vector3 at)
+        {
+            State = BigOneState.OnStand;
+            Carrier = null;
+            PlantedAt = null;
+            DisarmProgress = 0f;
+            transform.SetParent(null, true);
+            transform.position = at;
+            transform.rotation = Quaternion.identity;
+            launcher.gameObject.SetActive(true);          // the stand
+            launcher.localPosition = Vector3.up * 0.25f;
+            balloon.gameObject.SetActive(true);
+            balloon.localPosition = Vector3.up * 1.1f;
+            balloon.localScale = Vector3.one * 1f;
+            balloon.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        void Update()
+        {
+            // Bob gently on the stand so it is easy to spot from across the park.
+            if (State != BigOneState.OnStand) return;
+            wobble += Time.deltaTime * 2f;
+            balloon.localPosition = Vector3.up * (1.1f + Mathf.Sin(wobble) * 0.08f);
         }
 
         public void Drop(Vector3 at)

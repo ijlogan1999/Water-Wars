@@ -9,6 +9,11 @@ using UnityEngine;
 
 namespace WaterWars
 {
+    /// Which game mode a match plays (Tuning.Mode).
+    ///   FlagRush:  grab the flag in the middle; whoever grabs it attacks the other crew's zone.
+    ///   BigSplash: the old mode: attackers plant the Big One at site A or B, defenders disarm it.
+    public enum GameMode { FlagRush, BigSplash }
+
     /// The two crews. Colors come from the design doc (orange vs teal bandanas).
     public enum Team { Orange, Teal }
 

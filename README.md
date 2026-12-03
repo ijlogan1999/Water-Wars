@@ -6,8 +6,9 @@ sit on the curb.
 
 This repo is the Unity project. Right now it holds the **first offline
 prototype**: a grey-box map, first-person movement, two water toys, the Soak
-meter, towels, the allowance buy phase, and the full Big Splash round loop
-against bots. Online play over Steam comes next.
+meter, towels, the allowance buy phase, and two round loops against bots:
+**Flag Rush** (the main mode, on Juniper Green) and the older Big Splash.
+Online play over Steam comes next.
 
 ---
 
@@ -110,7 +111,15 @@ screen.
   Twins 7, Utility 8.
 * **Water balloons** [F]: $2 each, burst and soak everyone within 3.5 m. Most
   heroes carry one, the Boy Scout two.
-* **Big Splash:** 30 s allowance phase, 1:40 rounds, 4 s plant, 40 s fuse,
+* **Flag Rush** (the main mode; `Tuning.Mode`, map 7 Juniper Green): the flag
+  starts on a stand in the middle. Hold E next to it for 6 s to grab it (an
+  enemy splash starts you over). Your crew attacks for the rest of the round
+  and gets 1 point. Carry it to the other crew's zone (tinted their color)
+  and hold E for 7 s: it bursts and you win the round (1 point). The carrier
+  can shoot; if they're soaked the flag drops and only attackers can pick it
+  up. No respawns; soaking the whole other crew also wins. 10:00 with no plant:
+  the defenders win. First to 11 points.
+* **Big Splash** (the other six maps): 30 s allowance phase, 1:40 rounds, 4 s plant, 40 s fuse,
   7 s disarm with a 3.5 s checkpoint, "Streetlights" when time runs out,
   first to 7, sides swap after round 6, sudden death at 6-6.
 * **Allowance:** start $8, win $30, loss $19 (+$5 per loss in a row, up to

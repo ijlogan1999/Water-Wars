@@ -391,4 +391,69 @@ X________________________T~~~TXXXXXXXX_______________X  50
 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  51
 """,
       extra=[]),
+ dict(name="Juniper Green", start="Juniper St", mode="flag",
+      A="the back yard behind 7 Juniper St (Orange's zone)", B="the back yard behind 8 Juniper St (Teal's zone)", radius=11,
+      note="FLAG RUSH. Two crews on two streets, the flag in the little park in the middle. Grab it and carry it to the other "
+           "crew's back yard. Each zone has three gates: a driveway from its own street, a side path from the park, and a back "
+           "gate from the far flank. The drawing turns into itself when you spin it half way round, so neither side is better.",
+      # Drawn as the top half (rows 00-25) and spun half way round for the bottom half, so both crews get the same map:
+      # 1 (Orange) starts on the south street, 2 (Teal) on the north street, F is the flag, A is Orange's own zone, B Teal's.
+      #         11111111112222222222333333333344444444445
+      # 012345678901234567890123456789012345678901234567890
+      grid="""
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  00
+XKKKKKKKKKKKKHHHHHHHHjjjjjjjjIIIIIIIIhhhhhhhJJJJJJX  01
+XKKKKKKKKKKKKHHHHHHHHjjjjjjjjIIIIIIIIhhhhhhhJJJJJJX  02
+XKKKKKKKKKKKKHHHHHHHHjjjjjjjjIIIIIIIIhhhhhhhJJJJJJX  03
+XKKKKKKKKKKKKZ,,,,,,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,ZiiX  04
+XKKKKKKKKKKKKZ::::VVV::::::::::::ZZ:::::VVVV:::ZiiX  05
+XKKKKKKKKKKKKZ:::::::::::::ZZ::::::::2:::::::::ZiiX  06
+XKKKKKKKKKKKKZ,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,,,ZiiX  07
+XKKKKKKKKKKKKX,,IIIIIIII;;;;JJJJJJhhhhhh...HHHHHHXX  08
+XXXXXXXXXXXXXX,,IIIIIIII;;;;JJJJJJhhhhhh...HHHHHHXX  09
+XX..............IIIIIIIIGG;;JJJJJJhhhhhh...HHHHHHXX  10
+XX.pppp......l..IIIIIIIIGG;;JJJJJJhhhhhh...HHHHHHXX  11
+XX.pppp......l..IIIIIIIIGG;;JJJJJJhhhhhh...HHHHHHXX  12
+XX.pppp......l..XXXXXXXX;;;;JJJJJJhhhhhh...HHHHHHXX  13
+XX......B.......XXXXXXXX;;GGJJJJJJhhhhhh...HHHHHHXX  14
+XX.................XXXXX;;GGXXXXXXXXXXXX...XXXXXXXX  15
+XX........SS.......XXXXX;;GGXXXXXXXXX............XX  16
+XX.oo.....SS....X..XXXXX;;;;XXXXXXXXX.........ww.XX  17
+XX..............X..XXXXX;;;;XXXXXXiiX..SS..SS.ww.XX  18
+XX..............X..XXXXX;;;XXXXXXXiiX..SS..SS....XX  19
+XXXXX...XXXXXXXXX..X...........XXXiiX............XX  20
+XX;;;;;;kkkkkkkkX...........TT.XXXXXX............XX  21
+XX;;;;;;kkkkkkkkX.....TT.oo.TT.................SSXX  22
+XX;;;TTTkkkkkkkkXXXX..TT................TT.....SSXX  23
+XX;;;TTTkkkkkkkkXXXX...........X........TT.......XX  24
+XX;;;;;;kkkkkkkkXXXX.ll........XXXXXX............XX  25
+XX;;;;;;XXXXXXXXXXXX.....F.....XXXXXXXXXXXX;;;;;;XX  26
+XX............XXXXXX........ll.XXXXhhhhhhhh;;;;;;XX  27
+XX.......TT........X...........XXXXhhhhhhhhTTT;;;XX  28
+XXSS.....TT................TT..XXXXhhhhhhhhTTT;;;XX  29
+XXSS.................TT.oo.TT.....Xhhhhhhhh;;;;;;XX  30
+XX............XXXXXX.TT...........Xhhhhhhhh;;;;;;XX  31
+XX............XjjXXX...........X..XXXXXXXXX...XXXXX  32
+XX....SS..SS..XjjXXXXXXX;;;XXXXX..X..............XX  33
+XX.ww.SS..SS..XjjXXXXXX;;;;XXXXX..X..............XX  34
+XX.ww.........XXXXXXXXX;;;;XXXXX..X....SS.....oo.XX  35
+XX............XXXXXXXXXGG;;XXXXX.......SS........XX  36
+XXXXXXXX...XXXXXXXXXXXXGG;;XXXXX.................XX  37
+XXIIIIII...iiiiiiKKKKKKGG;;XXXXXXXX.......A......XX  38
+XXIIIIII...iiiiiiKKKKKK;;;;XXXXXXXX..l......pppp.XX  39
+XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..l......pppp.XX  40
+XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..l......pppp.XX  41
+XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..............XX  42
+XXIIIIII...iiiiiiKKKKKK;;;;JJJJJJJJ,,XXXXXXXXXXXXXX  43
+XXIIIIII...iiiiiiKKKKKK;;;;JJJJJJJJ,,XHHHHHHHHHHHHX  44
+XjjZ,,,,,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,ZHHHHHHHHHHHHX  45
+XjjZ:::::::::1::::::::ZZ:::::::::::::ZHHHHHHHHHHHHX  46
+XjjZ:::VVVV:::::ZZ::::::::::::VVV::::ZHHHHHHHHHHHHX  47
+XjjZ,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,,,,ZHHHHHHHHHHHHX  48
+XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  49
+XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  50
+XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  51
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  52
+""",
+      extra=[]),
 ]
