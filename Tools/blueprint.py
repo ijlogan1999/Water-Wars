@@ -447,6 +447,19 @@ SPEC = [  # (what, how to read it from the ruler's numbers, lowest, highest)
     ('A to B, m', lambda m: m['runs'][('A', 'B')], 80, 110),
 ]
 
+# A Flag Rush map (one with an F) is long, not square (Ian, 2026-12-04: on a square map the
+# carrier ran from the flag to the zone too fast). Same rules for walls and views, but
+# its own size and runs. At run speed (5.5 m/s) 70-90 m from the flag to a zone is 13-16 s.
+# 1 and A are the Orange crew's street and zone, 2 and B the Teal crew's.
+FLAG_SPEC = [('floor, m2', lambda m: m['floor_m2'], 6500, 8000)] + SPEC[1:15] + [
+    ('Orange start to flag, m', lambda m: m['runs'][('att', 'flag')], 80, 100),
+    ('Teal start to flag, m', lambda m: m['runs'][('dfn', 'flag')], 80, 100),
+    ('flag to Orange zone (A), m', lambda m: m['runs'][('flag', 'A')], 70, 90),
+    ('flag to Teal zone (B), m', lambda m: m['runs'][('flag', 'B')], 70, 90),
+    ('Orange start to own zone, m', lambda m: m['runs'][('att', 'A')], 50, 75),
+    ('Teal start to own zone, m', lambda m: m['runs'][('dfn', 'B')], 50, 75),
+]
+
 
 def measure(mp):
     """The audit ruler's numbers for a compiled drawing."""
@@ -455,7 +468,14 @@ def measure(mp):
     from run_audit import keep_mask
     mask, res, pts, meta = O.our_mask(mp)
     mask = R.largest_part(mask)
-    return R.measure(mp['name'], mask, res, pts, keep_mask(mask, pts, res), see=meta['see'], heights=meta['heights'])
+    m = R.measure(mp['name'], mask, res, pts, keep_mask(mask, pts, res), see=meta['see'], heights=meta['heights'])
+    if mp.get('flag'):
+        # Flag Rush: also the runs to and from the flag (same grid as the other key points)
+        (ax, ay), (c, r) = mp['att'], pts['att']
+        fl = dict(pts, flag=(c + (mp['flag'][0] - ax) / res, r - (mp['flag'][1] - ay) / res))
+        m['runs'].update(R.run_distances(mask, fl, res))
+        m['flag_rush'] = True
+    return m
 
 
 def stepping_stones(mp):
@@ -493,9 +513,13 @@ def stepping_stones(mp):
 
 
 def report(m):
-    for what, f, lo, hi in SPEC:
+    for what, f, lo, hi in (FLAG_SPEC if m.get('flag_rush') else SPEC):
         v = f(m); print('  %-34s %7.1f   want %s   %s' % (what, v, ('%g to %g' % (lo, hi)) if hi < 1000 and lo > 0 else ('under %g' % hi if lo == 0 else 'over %g' % lo),
                                                          'ok' if lo <= v <= hi else '<-- off'))
+    if m.get('flag_rush'):
+        print('  (also: 30 m views median %.1f m; seconds at run speed: start to flag %.0f, flag to a zone %.0f)' % (
+            m['long_median'], m['runs'][('att', 'flag')] / 5.5, m['runs'][('flag', 'B')] / 5.5))
+        return
     print('  (also: 30 m views median %.1f m, rise if all walls were 3 m %.1f, attackers to defenders %.0f m, from attackers into A %d openings, B %d)' % (
         m['long_median'], m['rise3_mean'], m['runs'][('att', 'dfn')], m['entrances']['A'].get('att_count', 0), m['entrances']['B'].get('att_count', 0)))
 

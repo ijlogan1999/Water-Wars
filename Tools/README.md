@@ -48,6 +48,12 @@ the edge that is only a square or two deep is built a whole house deep, past the
 are no longer what the game plays, but export_cs.py still reads them, so leave them
 until the remade maps have been played and kept.
 
+A Flag Rush map (one with an `F`, where the flag starts) is long, not square, so the
+carrier has a real way to go: about 100 x 160 m, 80-100 m from each crew's street to the
+flag, 70-90 m from the flag to either zone (13-16 s at a run), 50-75 m from a street to
+its own zone. `blueprint.py` measures those runs instead of the site runs. Juniper Green
+is drawn as a top half and spun half way round, so both crews get the same map.
+
 `python3 blueprint.py "Willow Court"` checks a drawing (the outside ring is solid,
 every square of floor can be reached, bots get a stepping stone everywhere, no gap
 is too thin to use), draws `drawings/new-willow-court.png`, and measures it against

@@ -393,10 +393,12 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  51
       extra=[]),
  dict(name="Juniper Green", start="Juniper St", mode="flag",
       A="the back yard behind 7 Juniper St (Orange's zone)", B="the back yard behind 8 Juniper St (Teal's zone)", radius=11,
-      note="FLAG RUSH. Two crews on two streets, the flag in the little park in the middle. Grab it and carry it to the other "
-           "crew's back yard. Each zone has three gates: a driveway from its own street, a side path from the park, and a back "
-           "gate from the far flank. The drawing turns into itself when you spin it half way round, so neither side is better.",
-      # Drawn as the top half (rows 00-25) and spun half way round for the bottom half, so both crews get the same map:
+      note="FLAG RUSH. Two crews on two streets at either end of a long map, the flag in the little park in the middle. "
+           "Grab it and carry it all the way to the other crew's back yard. Each zone has three gates: a driveway from its own "
+           "street, a side path from the back alley, and a back gate from the far flank. The drawing turns into itself when you "
+           "spin it half way round, so neither side is better.",
+      # Long, not square (Ian, 2026-12-04: a square map let the carrier run to the zone too fast): about 75 m
+      # from the flag to either zone. Drawn as the top half (rows 00-39) and spun half way round for the bottom half, so both crews get the same map:
       # 1 (Orange) starts on the south street, 2 (Teal) on the north street, F is the flag, A is Orange's own zone, B Teal's.
       #         11111111112222222222333333333344444444445
       # 012345678901234567890123456789012345678901234567890
@@ -414,46 +416,74 @@ XXXXXXXXXXXXXX,,IIIIIIII;;;;JJJJJJhhhhhh...HHHHHHXX  09
 XX..............IIIIIIIIGG;;JJJJJJhhhhhh...HHHHHHXX  10
 XX.pppp......l..IIIIIIIIGG;;JJJJJJhhhhhh...HHHHHHXX  11
 XX.pppp......l..IIIIIIIIGG;;JJJJJJhhhhhh...HHHHHHXX  12
-XX.pppp......l..XXXXXXXX;;;;JJJJJJhhhhhh...HHHHHHXX  13
-XX......B.......XXXXXXXX;;GGJJJJJJhhhhhh...HHHHHHXX  14
-XX.................XXXXX;;GGXXXXXXXXXXXX...XXXXXXXX  15
-XX........SS.......XXXXX;;GGXXXXXXXXX............XX  16
-XX.oo.....SS....X..XXXXX;;;;XXXXXXXXX.........ww.XX  17
-XX..............X..XXXXX;;;;XXXXXXiiX..SS..SS.ww.XX  18
-XX..............X..XXXXX;;;XXXXXXXiiX..SS..SS....XX  19
-XXXXX...XXXXXXXXX..X...........XXXiiX............XX  20
-XX;;;;;;kkkkkkkkX...........TT.XXXXXX............XX  21
-XX;;;;;;kkkkkkkkX.....TT.oo.TT.................SSXX  22
-XX;;;TTTkkkkkkkkXXXX..TT................TT.....SSXX  23
-XX;;;TTTkkkkkkkkXXXX...........X........TT.......XX  24
-XX;;;;;;kkkkkkkkXXXX.ll........XXXXXX............XX  25
-XX;;;;;;XXXXXXXXXXXX.....F.....XXXXXXXXXXXX;;;;;;XX  26
-XX............XXXXXX........ll.XXXXhhhhhhhh;;;;;;XX  27
-XX.......TT........X...........XXXXhhhhhhhhTTT;;;XX  28
-XXSS.....TT................TT..XXXXhhhhhhhhTTT;;;XX  29
-XXSS.................TT.oo.TT.....Xhhhhhhhh;;;;;;XX  30
-XX............XXXXXX.TT...........Xhhhhhhhh;;;;;;XX  31
-XX............XjjXXX...........X..XXXXXXXXX...XXXXX  32
-XX....SS..SS..XjjXXXXXXX;;;XXXXX..X..............XX  33
-XX.ww.SS..SS..XjjXXXXXX;;;;XXXXX..X..............XX  34
-XX.ww.........XXXXXXXXX;;;;XXXXX..X....SS.....oo.XX  35
-XX............XXXXXXXXXGG;;XXXXX.......SS........XX  36
-XXXXXXXX...XXXXXXXXXXXXGG;;XXXXX.................XX  37
-XXIIIIII...iiiiiiKKKKKKGG;;XXXXXXXX.......A......XX  38
-XXIIIIII...iiiiiiKKKKKK;;;;XXXXXXXX..l......pppp.XX  39
-XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..l......pppp.XX  40
-XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..l......pppp.XX  41
-XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..............XX  42
-XXIIIIII...iiiiiiKKKKKK;;;;JJJJJJJJ,,XXXXXXXXXXXXXX  43
-XXIIIIII...iiiiiiKKKKKK;;;;JJJJJJJJ,,XHHHHHHHHHHHHX  44
-XjjZ,,,,,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,ZHHHHHHHHHHHHX  45
-XjjZ:::::::::1::::::::ZZ:::::::::::::ZHHHHHHHHHHHHX  46
-XjjZ:::VVVV:::::ZZ::::::::::::VVV::::ZHHHHHHHHHHHHX  47
-XjjZ,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,,,,ZHHHHHHHHHHHHX  48
-XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  49
-XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  50
-XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  51
-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  52
+XX.pppp......l..XXXKKKKK;;;;JJJJJJhhhhhh...HHHHHHXX  13
+XX......B.......XXXKKKKK;;GGJJJJJJhhhhhh...HHHHHHXX  14
+XX.................KKKKK;;GGXXXXXXXXXXXX...XXXXXXXX  15
+XX........SS.......KKKKK;;GGiiiiiiiiX............XX  16
+XX.oo.....SS....X..KKKKK;;;;iiiiiiiiX.........ww.XX  17
+XX..............X..KKKKK;;;;iiiiiiiiX..SS..SS.ww.XX  18
+XX..............X..KKKKKGG;;iiiiiiiiX..SS..SS....XX  19
+XXXXX...XXXXXXXXX..KKKKKGG;;iiiiiiiiX............XX  20
+XX;;;;;;kkkkkkkkX..KKKKKGG;;iiiiiiiiX............XX  21
+XX;;;;;;kkkkkkkkX..KKKKK;;;;iiiiiiiiX...TT.....SSXX  22
+XX;;;TTTkkkkkkkkX..KKKKK;;;;iiiiiiiiX...TT.....SSXX  23
+XX;;;TTTkkkkkkkkX..KKKKK;;;;iiiiiiiiX............XX  24
+XX;;;;;;kkkkkkkkX;;;;;;;;;;;;;GG;;;;;............XX  25
+XX;;;;;;;;;;;;;;;;;;;GG;;;;;;;GG;;;;;IIIIIII.....XX  26
+XX;;;;;;;;;;;;;;;;;;;GG;;;;;;;;;;;;;;IIIIIII.....XX  27
+XX.........X.......hhh......HHHHHHHHHIIIIIII.....XX  28
+XXSSS......X.......hhh......HHHHHHHHHIIIIIII.....XX  29
+XXSSS......X..SS...hhh...SS.HHHHHHHHHIIIIIII.....XX  30
+XX.........X..SS...hhh...SS.HHHHHHHHHIIIIIII.....XX  31
+XX.........X.......hhh......HHHHHHHHHX...........XX  32
+XX...SSS...X.......hhh...XXXXXXXKKKKKK...........XX  33
+XX...SSS...X.......h...........XKKKKKK........SSSXX  34
+XX.........X................TT.XKKKKKK........SSSXX  35
+XX;;;;;XXXXX..........TT.oo.TT...................XX  36
+XX;;;;;jjjjjjjjjjjjX..TT...............TT........XX  37
+XX;;;;;jjjjjjjjjjjjX...........X.......TT........XX  38
+XX;;;;;jjjjjjjjjjjjX.ll........XXXXXXX...........XX  39
+XX;;;;;XXXXXXXXXXXXX.....F.....XXXXXXXXXXXXX;;;;;XX  40
+XX...........XXXXXXX........ll.Xkkkkkkkkkkkk;;;;;XX  41
+XX........TT.......X...........Xkkkkkkkkkkkk;;;;;XX  42
+XX........TT...............TT..Xkkkkkkkkkkkk;;;;;XX  43
+XX...................TT.oo.TT..........XXXXX;;;;;XX  44
+XXSSS........HHHHHHX.TT................X.........XX  45
+XXSSS........HHHHHHX...........i.......X...SSS...XX  46
+XX...........HHHHHHXXXXXXX...iii.......X...SSS...XX  47
+XX...........XIIIIIIIII......iii.......X.........XX  48
+XX.....JJJJJJJIIIIIIIII.SS...iii...SS..X.........XX  49
+XX.....JJJJJJJIIIIIIIII.SS...iii...SS..X......SSSXX  50
+XX.....JJJJJJJIIIIIIIII......iii.......X......SSSXX  51
+XX.....JJJJJJJIIIIIIIII......iii.......X.........XX  52
+XX.....JJJJJJJ;;;;;;;;;;;;;;GG;;;;;;;;;;;;;;;;;;;XX  53
+XX.....JJJJJJJ;;;;;GG;;;;;;;GG;;;;;;;;;;;;;;;;;;;XX  54
+XX............;;;;;GG;;;;;;;;;;;;;Xhhhhhhhh;;;;;;XX  55
+XX............Xjjjjjjjj;;;;HHHHH..XhhhhhhhhTTT;;;XX  56
+XXSS.....TT...Xjjjjjjjj;;;;HHHHH..XhhhhhhhhTTT;;;XX  57
+XXSS.....TT...Xjjjjjjjj;;;;HHHHH..Xhhhhhhhh;;;;;;XX  58
+XX............Xjjjjjjjj;;GGHHHHH..Xhhhhhhhh;;;;;;XX  59
+XX............Xjjjjjjjj;;GGHHHHH..XXXXXXXXX...XXXXX  60
+XX....SS..SS..Xjjjjjjjj;;GGHHHHH..X..............XX  61
+XX.ww.SS..SS..Xjjjjjjjj;;;;HHHHH..X..............XX  62
+XX.ww.........Xjjjjjjjj;;;;HHHHH..X....SS.....oo.XX  63
+XX............XjjjjjjjjGG;;HHHHH.......SS........XX  64
+XXXXXXXX...XXXXXXXXXXXXGG;;HHHHH.................XX  65
+XXIIIIII...iiiiiiKKKKKKGG;;HHHHHXXX.......A......XX  66
+XXIIIIII...iiiiiiKKKKKK;;;;HHHHHXXX..l......pppp.XX  67
+XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..l......pppp.XX  68
+XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..l......pppp.XX  69
+XXIIIIII...iiiiiiKKKKKK;;GGJJJJJJJJ..............XX  70
+XXIIIIII...iiiiiiKKKKKK;;;;JJJJJJJJ,,XXXXXXXXXXXXXX  71
+XXIIIIII...iiiiiiKKKKKK;;;;JJJJJJJJ,,XHHHHHHHHHHHHX  72
+XjjZ,,,,,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,ZHHHHHHHHHHHHX  73
+XjjZ:::::::::1::::::::ZZ:::::::::::::ZHHHHHHHHHHHHX  74
+XjjZ:::VVVV:::::ZZ::::::::::::VVV::::ZHHHHHHHHHHHHX  75
+XjjZ,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,,,,ZHHHHHHHHHHHHX  76
+XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  77
+XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  78
+XKKKKKKiiiiiiiJJJJJJJJkkkkkkkkIIIIIIIIHHHHHHHHHHHHX  79
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  80
 """,
       extra=[]),
 ]
