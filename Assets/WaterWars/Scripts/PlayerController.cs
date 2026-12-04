@@ -11,8 +11,8 @@
 //   X            hero ultimate        F            throw a water balloon
 //   V            hero action (the Bully's shove, the Twins' switch)
 //   Right click  scope in, or your hero sidearm's extra (refill, nozzle...)
-//   Shift        walk (steadier)      E (hold)     plant / disarm the Big One
-//   G            drop the Big One     B            buy menu (allowance phase)
+//   Shift        walk (steadier)      E (hold)     grab / plant the flag (Flag Rush), plant / disarm (Big Splash)
+//   G            drop the Big One (the flag in Flag Rush)     B   buy menu (allowance phase)
 //   Enter        skip the allowance phase          Tab   scoreboard
 //   Esc          free the mouse / settings
 //
@@ -140,7 +140,7 @@ namespace WaterWars
             if (WWInput.Pressed(WWKey.G) && rm.Big.Carrier == kid && rm.Phase == Phase.Play)
             {
                 rm.Big.Drop(transform.position + transform.forward * 1.8f);
-                rm.AddFeed("You dropped the Big One");
+                rm.AddFeed(rm.FlagRush ? "You dropped the flag" : "You dropped the Big One");
             }
 
             // ---- Settings: [ and ] change mouse sensitivity ---------------------

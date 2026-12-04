@@ -248,10 +248,11 @@ for bp in newmaps.MAPS:
                 new[]{ %s },
                 new Prop[]{ %s },
                 new int[]{},
-                new int[]{})'''%(mp["name"],mp["note"].replace('"',"'"),mp["start"],arr(mp["area"]),arr(mp["att"]),arr(mp["dfn"]),
+                new int[]{}%s)'''%(mp["name"],mp["note"].replace('"',"'"),mp["start"],arr(mp["area"]),arr(mp["att"]),arr(mp["dfn"]),
         ", ".join('new SiteDef("%s",SiteKind.%s,%d,%s,%s)'%(label,kind,lot,arr(c),F(rad)) for label,kind,lot,c,rad in mp["sites"]),
         ", ".join('new Edge(%s,%s,Edge.Kind.%s)'%(arr(p),arr(q),k) for p,q,k in mp["edges"]),
-        ", ".join('new Prop(Prop.Kind.%s,%s)'%({'rv':'RV'}.get(c[0],c[0].title()),arr(c[1:])) for c in mp["props"]))
+        ", ".join('new Prop(Prop.Kind.%s,%s)'%({'rv':'RV'}.get(c[0],c[0].title()),arr(c[1:])) for c in mp["props"]),
+        (",\n                %s"%arr(mp["flag"])) if mp.get("flag") else "")      # a Flag Rush map: where the flag starts
     if mp["name"] in names: map_lines[names.index(mp["name"])]=line
     else: map_lines.append(line); names.append(mp["name"])
     print("remade:",mp["name"],len(mp["props"]),"pieces")

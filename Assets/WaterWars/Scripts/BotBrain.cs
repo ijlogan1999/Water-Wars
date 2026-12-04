@@ -10,6 +10,11 @@
 //   Defenders: split up between sites A and B and wait there. If a defender
 //     gets soaked near a site, the others rotate to help. When the Big One is
 //     planted, they all go to it and try to disarm it.
+//   Flag Rush: everyone runs for the flag in the middle. The bot nearest it on
+//     each crew holds E to grab it (and keeps at it while nobody is splashing
+//     it). Once a crew has it, the carrier heads for the other crew's zone and
+//     plants; the rest of the attackers push that zone; two defenders chase the
+//     flag and the other three hold their own zone.
 //   Everyone: when they see an enemy, they stop, turn, wait a moment
 //     (reaction time) and squirt, with a bit of wobble in their aim.
 //   Heroes: each hero kit decides when its bot uses the ability, ultimate
@@ -69,6 +74,7 @@ namespace WaterWars
             while (rm.Buy(kid, ShopItem.Ability)) { }
             while (kid.Money >= 6 && rm.Buy(kid, ShopItem.Balloon)) { }
 
+            if (rm.FlagRush) { mySite = null; return; }   // jobs are handed out when someone grabs the flag
             if (kid.Team == rm.Defenders)
             {
                 // Split up: the first few go to A, the rest to B.
@@ -79,6 +85,25 @@ namespace WaterWars
             else
             {
                 mySite = rm.AttackPlan;
+                holdSpot = mySite.AttackSpots[Random.Range(0, mySite.AttackSpots.Count)];
+            }
+        }
+
+        /// Flag Rush: somebody grabbed the flag. Attackers push the other crew's zone,
+        /// defenders go home to their own.
+        public void OnRolesDecided()
+        {
+            var rm = RoundManager.Instance;
+            path.Clear();
+            hasGoal = false;
+            if (kid.Team == rm.Defenders)
+            {
+                mySite = rm.Map.ZoneOf(kid.Team);
+                holdSpot = mySite.HoldSpots[Random.Range(0, mySite.HoldSpots.Count)];
+            }
+            else
+            {
+                mySite = rm.Map.ZoneOf(rm.Defenders);
                 holdSpot = mySite.AttackSpots[Random.Range(0, mySite.AttackSpots.Count)];
             }
         }
@@ -115,6 +140,16 @@ namespace WaterWars
             if (rm.Phase != Phase.Play)
             {
                 kid.Move(Vector3.zero, 0f, false);
+                kid.SetLook(yaw, pitch);
+                return;
+            }
+
+            // Flag Rush: the bot holding E on the flag (or planting it) keeps at it until someone splashes it.
+            if (rm.FlagRush && KeepChanneling(rm))
+            {
+                kid.WantsInteract = true;
+                target = null;
+                StandAndLookAround();
                 kid.SetLook(yaw, pitch);
                 return;
             }
@@ -246,9 +281,98 @@ namespace WaterWars
             return (flat.normalized * Mathf.Cos(angle) + Vector3.up * Mathf.Sin(angle)).normalized;
         }
 
+        // ---- Flag Rush ----------------------------------------------------------
+        bool KeepChanneling(RoundManager rm)
+        {
+            if (Time.time - kid.LastHitTime < 1f) return false;     // being splashed: fight back instead
+            var big = rm.Big;
+            if (!rm.RolesDecided)
+            {
+                if (big.State != BigOneState.OnStand) return false;
+                Vector3 d = big.Position - transform.position;
+                return new Vector2(d.x, d.z).magnitude <= Tuning.FlagReach * 0.8f && IAmClosestOnCrewTo(big.Position, rm);
+            }
+            return big.Carrier == kid && kid.Team == rm.Attackers && mySite != null && InPlantSpot();
+        }
+
+        bool InPlantSpot()
+        {
+            return mySite.Contains(transform.position) && Vector3.Distance(Flat(transform.position), Flat(mySite.Center)) < mySite.Radius * 0.6f;
+        }
+
+        void DoFlagJob(RoundManager rm)
+        {
+            var big = rm.Big;
+            Vector3 dest;
+            if (!rm.RolesDecided || mySite == null)
+            {
+                // The rush: the nearest kid on each crew goes for the flag, the others stand guard close by.
+                if (big.State != BigOneState.OnStand) { StandAndLookAround(); return; }
+                if (IAmClosestOnCrewTo(big.Position, rm)) dest = big.Position;
+                else
+                {
+                    int i = rm.Kids.FindAll(k => k.Team == kid.Team).IndexOf(kid);
+                    float a = i * 72f * Mathf.Deg2Rad;
+                    dest = big.Position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 6f;
+                    dest = rm.Map.Nav.Nodes.Count > 0 ? NearestNode(rm, dest) : dest;
+                }
+            }
+            else if (kid.Team == rm.Attackers)
+            {
+                if (big.Carrier == kid)
+                {
+                    dest = mySite.Center;
+                    if (InPlantSpot()) { kid.WantsInteract = true; StandAndLookAround(); return; }
+                }
+                else if (big.State == BigOneState.Dropped && IAmClosestAttackerTo(big.Position, rm)) dest = big.Position;
+                else dest = holdSpot;
+            }
+            else
+            {
+                // Two defenders chase the flag (the carrier, or where it fell); the rest hold the zone.
+                int i = rm.Kids.FindAll(k => k.Team == kid.Team).IndexOf(kid);
+                dest = i < 2 && (big.State == BigOneState.Carried || big.State == BigOneState.Dropped) ? big.Position : holdSpot;
+            }
+
+            Vector3 toDest = dest - transform.position;
+            if (new Vector2(toDest.x, toDest.z).magnitude <= 1.2f && Mathf.Abs(toDest.y) < 2f)
+            {
+                kid.WantsInteract = !rm.RolesDecided && big.State == BigOneState.OnStand && IAmClosestOnCrewTo(big.Position, rm);
+                StandAndLookAround();
+                return;
+            }
+            WalkTo(dest);
+        }
+
+        static Vector3 NearestNode(RoundManager rm, Vector3 p)
+        {
+            Vector3 best = p;
+            float bd = float.MaxValue;
+            foreach (var n in rm.Map.Nav.Nodes)
+            {
+                float d = (n - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = n; }
+            }
+            return best;
+        }
+
+        /// Am I the closest kid still in on my crew (counting you, the player) to this point?
+        bool IAmClosestOnCrewTo(Vector3 p, RoundManager rm)
+        {
+            float mine = Vector3.Distance(transform.position, p);
+            foreach (var k in rm.Kids)
+            {
+                if (k == kid || !k.Alive || k.Team != kid.Team) continue;
+                if (k.IsPlayer && rm.GrabProgress(k) < 0f) continue;   // you count only while you're holding E on it
+                if (Vector3.Distance(k.transform.position, p) < mine) return false;
+            }
+            return true;
+        }
+
         // ---- Doing their job when no enemy is in sight --------------------------
         void DoJob(RoundManager rm)
         {
+            if (rm.FlagRush) { DoFlagJob(rm); return; }
             var big = rm.Big;
             Vector3 dest;
             bool interactWhenThere = false;
@@ -318,7 +442,7 @@ namespace WaterWars
                 nextLookAround = Time.time + Random.Range(1.5f, 3.5f);
                 // Mostly watch the direction enemies come from.
                 var rm = RoundManager.Instance;
-                float baseYaw = kid.Team == rm.Defenders ? rm.Map.DefenderFacing : rm.Map.AttackerFacing;
+                float baseYaw = rm.FlagRush ? rm.Map.FacingOf(kid.Team) : kid.Team == rm.Defenders ? rm.Map.DefenderFacing : rm.Map.AttackerFacing;
                 lookYawTarget = baseYaw + Random.Range(-70f, 70f);
             }
             yaw = Mathf.MoveTowardsAngle(yaw, lookYawTarget, 120f * Time.deltaTime);
