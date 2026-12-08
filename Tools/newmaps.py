@@ -13,6 +13,8 @@
 #   Q  school block    P  portable classroom    b  bleachers (shoot over)    Y  school bus
 #   Z  road work (a plywood screen, ROAD CLOSED barricades)    D  dumpster (shoot over)
 #   l  logs: a fallen tree or a woodpile (shoot over, one square wide)
+#   c  climb crates (1 m, jump on)   C  tall climb crates (2.1 m, jump on from c)
+#   n  chain-link fence: see and shoot through, nobody gets through
 #   _  a closed yard nobody can get into
 #
 # The number after each row is only a label (row 00 is the north edge), so a row is easy
@@ -418,8 +420,8 @@ XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  10
 XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  11
 XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  12
 XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  13
-X..............X..SS...X......X...............SS..X  14
-X.pppp.......l.X..SS...X......X..ww...........SS..X  15
+X..............XSS.....X......X...............SS..X  14
+X.pppp.......l.XSSCc...X......X..ww...........SS..X  15
 X.pppp.......l.X.......X......X...................X  16
 X.pppp.......l.XX..XXXXXXX..XXXXX..XXXXXXX...XXXXXX  17
 X..............X;;;;;;;;;;;GGG;;;;;;;;;;;;;;;;;;;;X  18
@@ -469,8 +471,8 @@ X;;;;;;;;;GGG;;;;;;;;GGG;;;;;;;;;;;........A......X  61
 X;;;;;;;;;;;;;;;;;;;;GGG;;;;;;;;;;;X..............X  62
 XXXXXX...XXXXXXX..XXXXX..XXXXXXX..XX.l.......pppp.X  63
 X...................X......X.......X.l.......pppp.X  64
-X..SS...........ww..X......X...SS..X.l.......pppp.X  65
-X..SS...............X......X...SS..X..............X  66
+X..SS...........ww..X......X...cCSSX.l.......pppp.X  65
+X..SS...............X......X.....SSX..............X  66
 Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  67
 Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  68
 Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  69

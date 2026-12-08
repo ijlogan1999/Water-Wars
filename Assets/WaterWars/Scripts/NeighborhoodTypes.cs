@@ -134,7 +134,8 @@ namespace WaterWars
     {
         public enum Kind { Car, Van, Truck, Portable, Shed, Stand, Tent, Fence, Hedge, Tree, Townhome, RV,
                            House, Lockup, Bush, Thicket, Crate, Yard, Garage, Treehouse, Paint, Pool, Water,
-                           School, Bleachers, Bus, Roadwork, Dumpster, Logs }
+                           School, Bleachers, Bus, Roadwork, Dumpster, Logs,
+                           Step, Tallstep, Chainlink }
         public readonly Kind What;
         public readonly float[] V;
         public Prop(Kind what, float[] v) { What = what; V = v; }

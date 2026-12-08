@@ -133,6 +133,9 @@ const L = [
  ['V', '#3b5f9c', 'Vehicle (2 car, 3 van, 4 truck, 5 RV)'], ['Y', '#f2b90f', 'School bus (5 in a row)'],
  ['o', '#b08556', 'Crates (shoot over)'], ['w', '#69bdf0', 'Pool (shoot over)'], ['b', '#b9bdc4', 'Bleachers (shoot over)'],
  ['D', '#2f5f8f', 'Dumpster (shoot over)'], ['l', '#8a5a2b', 'Logs (shoot over, 1 wide)'], ['~', '#3f86c9', 'Water (see across, no walking)'],
+ ['Climbing and see-through'],
+ ['c', '#d9a76a', 'Climb crates 1 m (one jump up)'], ['C', '#a8743f', 'Tall climb crates 2.1 m (jump on from c)'],
+ ['n', '#9aa3ad', 'Chain-link fence (see and shoot through)'],
 ];
 const INFO = {}; L.forEach(e => { if (e.length > 1) INFO[e[0]] = { c: e[1], n: e[2] } });
 const GROUND = new Set('.,:;s'), MARKS = new Set('12ABF'), RAMP = { '>': 0, '^': 1, '<': 2, 'v': 3 };
@@ -145,7 +148,7 @@ const SPEC = { plant: [['1', 'A', 'Attackers to A', 74, 132], ['1', 'B', 'Attack
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('wrap');
 let G = [], meta = {}, cur = 'X', tool = 'brush', bsize = 1, showL = false, showR = true;
-let zoom = 12, panX = 20, panY = 20, hover = null, drag = null, spaceDown = false, problems = [], unreach = new Set();
+let deadCells = new Set(), zoom = 12, panX = 20, panY = 20, hover = null, drag = null, spaceDown = false, problems = [], unreach = new Set();
 const undoS = [], redoS = [];
 
 // ---- palette ----------------------------------------------------------------
@@ -271,6 +274,9 @@ function check() {
   for (const m of '12ABF') if (where[m] && where[m].length === 1) dist[m] = bfs(where[m][0]);
   if (dist['1']) { for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (WALK.has(G[r][c]) && dist['1'][r * w + c] === Infinity) unreach.add(r * w + c);
     if (unreach.size) { const f = [...unreach][0]; problems.push(['bad', `${unreach.size} squares of floor can't be reached from the attackers' start (red on the map)`, f % w, Math.floor(f / w)]) } }
+  // dead ends: a pocket of floor whose only way in is one doorway (3 squares or narrower)
+  deadCells = new Set();
+  if (dist['1']) for (const d of deadEnds(where)) { problems.push(['warn', d.climb ? `Row ${d.r} column ${d.c}: dead end (${d.n * 4} m²), but climb crates lead out of it` : `Row ${d.r} column ${d.c}: dead end (${d.n * 4} m²): one way in, no way through. Add a second exit or climb crates`, d.c, d.r]); if (!d.climb) d.cells.forEach(i => deadCells.add(i)) }
   // vehicles: a run of V must be 2-5 long
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (G[r][c] === 'V' && at(c - 1, r) !== 'V' && at(c, r - 1) !== 'V') {
     let a = 0, b = 0; while (at(c + a, r) === 'V') a++; while (at(c, r + b) === 'V') b++; const n = Math.max(a, b);
@@ -286,10 +292,34 @@ function check() {
   $('dist').innerHTML = rows.join('');
   $('distnote').textContent = 'Shortest walk on the squares, diagonals allowed. The right column is the range on real tactical-shooter maps, from the map audit. The game’s own tools measure more exactly.';
   $('chk').innerHTML = problems.length ? problems.slice(0, 40).map(p => `<li class="${p[0]}" ${p[2] != null ? `data-c="${p[2]}" data-r="${p[3]}"` : ''}>${esc(p[1])}</li>`).join('') + (problems.length > 40 ? `<li class="warn">…and ${problems.length - 40} more</li>` : '')
-    : '<li>Looks good: solid edge, one of each start and site, every floor square reachable.</li>';
+    : '<li>Looks good: solid edge, one of each start and site, every floor square reachable, no dead ends.</li>';
 }
 $('chk').addEventListener('click', ev => { const li = ev.target.closest('li[data-c]'); if (!li) return; const c = +li.dataset.c, r = +li.dataset.r; zoom = Math.max(zoom, 18); panX = cv.clientWidth / 2 - (c + .5) * zoom; panY = cv.clientHeight / 2 - (r + .5) * zoom; flash = [c, r]; draw(); setTimeout(() => { flash = null; draw() }, 1200) });
 let flash = null;
+function deadEnds(where) {
+  const w = W(), h = H(), walk = i => WALK.has(G[Math.floor(i / w)][i % w]);
+  const keep = new Set(); for (const m of '2ABF') for (const [c, r] of where[m] || []) keep.add(r * w + c);
+  const cuts = [];
+  for (let r = 1; r < h - 1; r++) { let c = 1; while (c < w - 1) { if (!WALK.has(G[r][c])) { c++; continue } let e = c; while (WALK.has(G[r][e + 1])) e++; if (e - c < 3) cuts.push({ cells: Array.from({ length: e - c + 1 }, (_, k) => r * w + c + k), sides: [-w, w] }); c = e + 1 } }
+  for (let c = 1; c < w - 1; c++) { let r = 1; while (r < h - 1) { if (!WALK.has(G[r][c])) { r++; continue } let e = r; while (WALK.has(G[e + 1][c])) e++; if (e - r < 3) cuts.push({ cells: Array.from({ length: e - r + 1 }, (_, k) => (r + k) * w + c), sides: [-1, 1] }); r = e + 1 } }
+  const s1 = where['1'][0], start = s1[1] * w + s1[0], found = [], seen = new Set();
+  for (const cut of cuts) {
+    const cs = new Set(cut.cells); if (cs.has(start)) continue;
+    for (const sd of cut.sides) {
+      const seed = cut.cells.map(i => i + sd).find(i => walk(i) && !cs.has(i)); if (seed == null) continue;
+      // flood from that side without crossing the cut; stop if it reaches the attackers' start
+      const out = new Set([seed]), st = [seed]; let open = false, mark = false;
+      while (st.length && !open) { const i = st.pop(); if (i === start) { open = true; break } if (keep.has(i)) mark = true;
+        for (const d of [1, -1, w, -w]) { const j = i + d; if (!out.has(j) && !cs.has(j) && walk(j)) { out.add(j); st.push(j) } } }
+      if (open || mark || out.size < 4 || out.size > 400) continue;
+      const nearClimb = [...out].some(i => [1, -1, w, -w].some(d => G[Math.floor((i + d) / w)][(i + d) % w] === 'c'));
+      const first = Math.min(...out); found.push({ cells: out, n: out.size, c: first % w, r: Math.floor(first / w), climb: nearClimb });
+    }
+  }
+  // keep the biggest pocket in each place (a long dead-end path is cut many times over)
+  found.sort((a, b) => b.n - a.n);
+  return found.filter(f => { if ([...f.cells].some(i => seen.has(i))) return false; f.cells.forEach(i => seen.add(i)); return true });
+}
 function bfs([c0, r0]) {  // shortest walk on 8 neighbours, 2 m per square, no cutting corners
   const w = W(), d = new Float64Array(w * H()).fill(Infinity), hp = [], ok = (c, r) => WALK.has(at(c, r));
   const pushH = (v, i) => { hp.push([v, i]); let j = hp.length - 1; while (j) { const p = (j - 1) >> 1; if (hp[p][0] <= hp[j][0]) break; [hp[p], hp[j]] = [hp[j], hp[p]]; j = p } };
@@ -312,14 +342,16 @@ function draw() {
   ctx.fillStyle = '#000'; ctx.globalAlpha = .35; ctx.fillRect(6, 6, w * z, h * z); ctx.globalAlpha = 1;
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const k = G[r][c], x = c * z, y = r * z, inf = INFO[k];
-    if (FENCE.has(k) || MARKS.has(k) || k in RAMP) ctx.fillStyle = groundNear(c, r);
+    if (FENCE.has(k) || MARKS.has(k) || k in RAMP || k === 'n') ctx.fillStyle = groundNear(c, r);
     else ctx.fillStyle = inf ? inf.c : '#ff00ff';
     ctx.fillRect(x, y, z + .5, z + .5);
+    if (k === 'n') { ctx.strokeStyle = '#5d6670'; ctx.lineWidth = Math.max(1, z / 14); ctx.beginPath(); for (let i = 0; i <= 4; i++) { ctx.moveTo(x + i * z / 4, y); ctx.lineTo(x, y + i * z / 4); ctx.moveTo(x + z - i * z / 4, y + z); ctx.lineTo(x + z, y + z - i * z / 4); ctx.moveTo(x + i * z / 4, y); ctx.lineTo(x + z, y + z - i * z / 4); ctx.moveTo(x, y + i * z / 4); ctx.lineTo(x + z - i * z / 4, y + z) } ctx.stroke() }
+    if ((k === 'c' || k === 'C') && z >= 6) { ctx.fillStyle = '#fff'; const n = k === 'c' ? 1 : 2; for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.arc(x + z * (n === 1 ? .5 : .32 + i * .36), y + z * .5, Math.max(1.5, z * .12), 0, 7); ctx.fill() } }
     if (k === 'V' || k === 'Y' || k === 'o' || k === 'D' || k === 'l' || k === 'w' || k === 'b' || k === 'S') { ctx.fillStyle = '#0000001f'; ctx.fillRect(x, y + z * .8, z, z * .2) }
   }
   // outlines between different solid things, so houses read as houses
   ctx.strokeStyle = '#0000008c'; ctx.lineWidth = Math.max(1, z / 12); ctx.beginPath();
-  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c]; if (WALK.has(k) || FENCE.has(k)) continue;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c]; if (WALK.has(k) || FENCE.has(k) || k === 'n') continue;
     const e = (nb, x0, y0, x1, y1) => { if (nb !== k) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1) } };
     e(at(c, r - 1), c * z, r * z, (c + 1) * z, r * z); e(at(c, r + 1), c * z, (r + 1) * z, (c + 1) * z, (r + 1) * z);
     e(at(c - 1, r), c * z, r * z, c * z, (r + 1) * z); e(at(c + 1, r), (c + 1) * z, r * z, (c + 1) * z, (r + 1) * z) }
@@ -335,6 +367,7 @@ function draw() {
   ctx.stroke();
   // unreachable floor
   if (unreach.size) { ctx.fillStyle = '#e8251a88'; for (const i of unreach) ctx.fillRect((i % w) * z, Math.floor(i / w) * z, z, z) }
+  if (deadCells.size) { ctx.fillStyle = '#f2b90f66'; for (const i of deadCells) ctx.fillRect((i % w) * z, Math.floor(i / w) * z, z, z) }
   // marks and treehouses
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c], mx = (c + .5) * z, my = (r + .5) * z;
     if (MARKS.has(k)) { const rad = k === 'A' || k === 'B' ? z * (meta.mode === 'flag' ? 5.5 : 4) : 0;
