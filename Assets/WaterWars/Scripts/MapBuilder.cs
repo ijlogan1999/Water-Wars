@@ -70,8 +70,23 @@ namespace WaterWars
         public NavGraph Nav = new NavGraph();
         public float AttackerFacing, DefenderFacing; // which way each crew looks when it spawns
 
+        // ---- Flag Rush (a map with a flag spot, while Tuning.Mode is FlagRush) ----
+        // Here the "Attacker" spawns and curb are the Orange crew's side and the "Defender"
+        // ones the Teal crew's, because nobody attacks until somebody grabs the flag.
+        // SiteA is Orange's own zone, SiteB Teal's.
+        public bool FlagRush;
+        public Vector3 FlagSpot;
+
+        /// Flag Rush: where this crew starts, sits out when soaked, and which zone is its own.
+        public List<Vector3> SpawnsOf(Team t) { return t == Team.Orange ? AttackerSpawns : DefenderSpawns; }
+        public List<Vector3> CurbOf(Team t) { return t == Team.Orange ? AttackerCurb : DefenderCurb; }
+        public float FacingOf(Team t) { return t == Team.Orange ? AttackerFacing : DefenderFacing; }
+        public Site ZoneOf(Team t) { return t == Team.Orange ? SiteA : SiteB; }
+
         public string Describe()
         {
+            if (FlagRush)
+                return "Map: " + Name + " (Flag Rush)\nOrange zone: " + SiteA.Address + "\nTeal zone: " + SiteB.Address;
             return "Map: " + Name + "\nAttackers start on " + AttackerAddress +
                    "\nSite A: " + SiteA.Address + "\nSite B: " + SiteB.Address;
         }
@@ -153,10 +168,20 @@ namespace WaterWars
             var maps = NeighborhoodData.Maps;
             int pick = Tuning.MapChoice >= 1 && Tuning.MapChoice <= maps.Length ? Tuning.MapChoice - 1 : Random.Range(0, maps.Length);
             if (Tuning.MapChoice < 1 && pick == lastMap && maps.Length > 1) pick = (pick + 1 + Random.Range(0, maps.Length - 1)) % maps.Length;
+            if (Tuning.MapChoice < 1 && Tuning.Mode == GameMode.FlagRush)
+            {
+                // A random Flag Rush map (one with a flag spot), if there is one.
+                var flagMaps = new List<int>();
+                for (int i = 0; i < maps.Length; i++) if (maps[i].HasFlag) flagMaps.Add(i);
+                if (flagMaps.Count > 0) pick = flagMaps[Random.Range(0, flagMaps.Count)];
+            }
             lastMap = pick;
             var def = maps[pick];
 
             var map = new MapData { Name = def.Name, Def = def, AttackerAddress = def.AttackerStreet };
+            map.FlagRush = def.HasFlag && Tuning.Mode == GameMode.FlagRush;
+            if (def.HasFlag && !map.FlagRush) Debug.Log("Water Wars: " + def.Name + " is a Flag Rush map, but Tuning.Mode is BigSplash. Playing Big Splash on it.");
+            if (!def.HasFlag && Tuning.Mode == GameMode.FlagRush) Debug.LogWarning("Water Wars: " + def.Name + " has no flag spot, so this match plays Big Splash. Set Tuning.MapChoice to 7 (Juniper Green) for Flag Rush.");
             Rect b = def.Bounds;
             map.Center = new Vector3(b.center.x, 0f, b.center.y);
             near = Rect.MinMaxRect(b.xMin - 60f, b.yMin - 60f, b.xMax + 60f, b.yMax + 60f);
@@ -217,7 +242,8 @@ namespace WaterWars
                 if (siteTrees.TryGetValue(sd, out var tree)) center = tree.Frame.position;
                 center.y = 0f;
                 sites[i] = new Site { Name = i == 0 ? "A" : "B", Address = sd.Label, Center = center, Radius = sd.Radius };
-                SiteMarker(root, sites[i]);
+                if (map.FlagRush) sites[i].Name = i == 0 ? "the Orange zone" : "the Teal zone";
+                SiteMarker(root, sites[i], map.FlagRush ? TeamInfo.Color(i == 0 ? Team.Orange : Team.Teal) : SiteMark);
             }
             map.SiteA = sites[0];
             map.SiteB = sites[1];
@@ -266,6 +292,13 @@ namespace WaterWars
             while (map.DefenderSpawns.Count < Tuning.TeamSize) map.DefenderSpawns.Add(defend);
             map.AttackerFacing = YawToward(attack, sitesMid);
             map.DefenderFacing = YawToward(defend, attack);
+            if (map.FlagRush)
+            {
+                // Both crews start facing the flag in the middle.
+                map.FlagSpot = W(def.Flag);
+                map.AttackerFacing = YawToward(attack, map.FlagSpot);
+                map.DefenderFacing = YawToward(defend, map.FlagSpot);
+            }
             for (int i = 0; i < Tuning.TeamSize; i++)
             {
                 map.AttackerCurb.Add(map.AttackerSpawns[i] + Vector3.right * 0.01f);
@@ -1415,16 +1448,16 @@ namespace WaterWars
         }
 
         // A flat blue ring on the ground so you can see where a site is.
-        static void SiteMarker(Transform root, Site site)
+        static void SiteMarker(Transform root, Site site, Color tint)
         {
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "Site " + site.Name + " Area";
+            ring.name = "Site " + site.Name + " Area";   // on a Flag Rush map, tinted the color of the crew it belongs to
             ring.transform.SetParent(root, false);
             ring.transform.position = site.Center + Vector3.up * 0.04f;
             ring.transform.localScale = new Vector3(site.Radius * 2f, 0.01f, site.Radius * 2f);
             Object.DestroyImmediate(ring.GetComponent<Collider>());
-            var m = Shapes.UniqueMat(SiteMark);
-            m.color = Color.Lerp(Grass, SiteMark, 0.35f);
+            var m = Shapes.UniqueMat(tint);
+            m.color = Color.Lerp(Grass, tint, 0.35f);
             ring.GetComponent<Renderer>().sharedMaterial = m;
         }
     }

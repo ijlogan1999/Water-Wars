@@ -187,7 +187,7 @@ namespace WaterWars
         {
             Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0.05f, 0.1f, 0.2f, 0.8f));
             Shadowed(new Rect(0, 20 * s, Screen.width, 70 * s), "WATER WARS", big);
-            Label(new Rect(0, 90 * s, Screen.width, 30 * s), "Grey-box prototype: Big Splash, 5v5 against bots. Pick a hero (hover to read, click to play).", center);
+            Label(new Rect(0, 90 * s, Screen.width, 30 * s), (rm.FlagRush ? "Grey-box prototype: Flag Rush on " + rm.Map.Name + ", 5v5 against bots. First crew to " + Tuning.PointsToWin + " points." : "Grey-box prototype: Big Splash, 5v5 against bots.") + " Pick a hero (hover to read, click to play).", center);
 
             int cols = 4;
             float w = 300 * s, h = 82 * s, gap = 14 * s;
@@ -218,8 +218,8 @@ namespace WaterWars
 
             string controls =
                 "Mouse: look    Left click: squirt    Right click: scope, or your hero sidearm's extra    WASD: move    Space: jump    Ctrl/C: crouch    Shift: walk\n" +
-                "R: reload    1 / 2: main toy / sidearm    Q: ability    X: ultimate    F: water balloon    V: hero action    E (hold): plant or disarm\n" +
-                "G: drop the Big One    B: Lemonade Stand (allowance phase)    Enter: skip the allowance phase    Tab: scoreboard    Esc: settings";
+                "R: reload    1 / 2: main toy / sidearm    Q: ability    X: ultimate    F: water balloon    V: hero action    E (hold): " + (rm.FlagRush ? "grab or plant the flag" : "plant or disarm") + "\n" +
+                "G: drop the " + (rm.FlagRush ? "flag" : "Big One") + "    B: Lemonade Stand (allowance phase)    Enter: skip the allowance phase    Tab: scoreboard    Esc: settings";
             Label(new Rect(x0, panel.yMax + 10 * s, gridW, 100 * s), controls, center);
         }
 
@@ -254,6 +254,9 @@ namespace WaterWars
             else clock = "--";
             GUI.Label(new Rect(r.x, r.y - 6 * s, r.width, r.height), clock, mid);
             string sub = (rm.SuddenDeath ? "Sudden death" : "Round " + rm.Round) + "  |  You " + (rm.Player.Team == rm.Attackers ? "attack" : "defend");
+            if (rm.FlagRush)
+                sub = "Round " + rm.Round + "  |  first to " + Tuning.PointsToWin + "  |  " +
+                      (!rm.RolesDecided ? "grab the flag!" : rm.Player.Team == rm.Attackers ? "you attack" : "you defend");
             GUI.Label(new Rect(r.x, r.y + 38 * s, r.width, 30 * s), sub, center);
 
             // Who's still in: one dot per kid.
@@ -446,6 +449,18 @@ namespace WaterWars
         {
             string hint = null;
             if (rm.Phase == Phase.Buy) hint = "Allowance phase: press B to shop. Press Enter to start the round now.";
+            else if (rm.Phase == Phase.Play && rm.FlagRush)
+            {
+                var enemyZone = rm.RolesDecided ? rm.Map.ZoneOf(rm.Defenders) : null;
+                if (!rm.RolesDecided)
+                    hint = rm.GrabProgress(k) >= 0f ? "Grabbing the flag... keep holding E. A splash starts you over!" : "Get to the flag in the middle and HOLD E to grab it. Your crew attacks!";
+                else if (rm.Big.Carrier == k)
+                    hint = enemyZone.Contains(k.transform.position) ? "You're in " + enemyZone.Name + ": HOLD E to plant the flag!" : "You have the flag! Carry it to " + enemyZone.Name + " and hold E (G drops it).";
+                else if (k.Team == rm.Attackers && rm.Big.State == BigOneState.Dropped)
+                    hint = "The flag was dropped! Walk over it to pick it up.";
+                else if (k.Team == rm.Defenders)
+                    hint = "Defend " + rm.Map.ZoneOf(k.Team).Name + "! Soak the carrier. You can't pick the flag up.";
+            }
             else if (rm.Phase == Phase.Play)
             {
                 if (rm.Big.Carrier == k)
@@ -468,7 +483,8 @@ namespace WaterWars
         {
             float progress = -1f;
             string what = null;
-            if (rm.Planter == k) { progress = rm.PlantProgress / Tuning.PlantSeconds; what = "Planting..."; }
+            if (rm.Planter == k) { progress = rm.PlantProgress / rm.PlantSeconds; what = "Planting..."; }
+            else if (rm.GrabProgress(k) >= 0f) { progress = rm.GrabProgress(k) / Tuning.FlagGrabSeconds; what = "Grabbing the flag..."; }
             else if (rm.Disarmer == k) { progress = rm.Big.DisarmProgress / Tuning.DisarmSeconds; what = "Disarming..."; }
             if (progress < 0f) return;
             float w = 400 * s;
@@ -513,6 +529,13 @@ namespace WaterWars
 
             var big = rm.Big;
             bool showBig = big.State == BigOneState.Planted || rm.Player.Team == rm.Attackers;
+            if (rm.FlagRush)
+            {
+                // Everyone can always see where the flag is.
+                if (big.Carrier != rm.Player && big.State != BigOneState.Burst)
+                    Marker(cam, big.Position + Vector3.up * 2.6f, big.State == BigOneState.Dropped ? "FLAG (dropped)" : "FLAG", new Color(1f, 0.85f, 0.1f), small);
+                showBig = false;
+            }
             if (showBig && big.Carrier != rm.Player && big.State != BigOneState.Burst)
                 Marker(cam, big.Position + Vector3.up * 2.6f, big.State == BigOneState.Planted ? "BIG ONE " + Mathf.CeilToInt(big.FuseLeft) : "BIG ONE", new Color(0.4f, 0.6f, 1f), small);
 
@@ -653,7 +676,7 @@ namespace WaterWars
                 var st = new GUIStyle(small);
                 st.normal.textColor = k.Alive ? TeamInfo.Color(k.Team) : Color.gray;
                 string hero = k.Hero != null ? k.Hero.Name : "-";
-                GUI.Label(new Rect(r.x + 20 * s, y, 220 * s, row), k.DisplayName + (k == rm.Big.Carrier ? " (Big One)" : ""), st);
+                GUI.Label(new Rect(r.x + 20 * s, y, 220 * s, row), k.DisplayName + (k == rm.Big.Carrier ? (rm.FlagRush ? " (flag)" : " (Big One)") : ""), st);
                 GUI.Label(new Rect(r.x + 200 * s, y, 120 * s, row), k.Team.ToString(), st);
                 GUI.Label(new Rect(r.x + 310 * s, y, 300 * s, row), hero, st);
                 GUI.Label(new Rect(r.x + 600 * s, y, 80 * s, row), k.Alive ? Mathf.RoundToInt(k.Soak).ToString() : "OUT", st);
