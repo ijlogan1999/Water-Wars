@@ -393,7 +393,7 @@ function exportText() {
 }
 $('exp').onclick = () => { const t = exportText(), bad = problems.filter(p => p[0] === 'bad').length;
   dialog('Copy out for the game', (bad ? `Heads up: the checks list ${bad} problem${bad > 1 ? 's' : ''}; the game's tools will refuse the map until they are fixed. ` : '') + 'This is the map as one block for Tools/newmaps.py. Paste it to Claude in the project and it goes into the game, or paste it into the MAPS list yourself in place of the map with the same name.', t,
-    [{ label: 'Download .txt', fn: () => { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = (meta.name || 'map').replace(/\W+/g, '-').toLowerCase() + '.txt'; a.click() } catch (e) { toast('Download is blocked here; use Copy') } return false } },
+    [...(window.self === window.top ? [{ label: 'Download .txt', fn: () => { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = (meta.name || 'map').replace(/\W+/g, '-').toLowerCase() + '.txt'; a.click() } catch (e) { toast('Download is blocked here; use Copy') } return false } }] : []),
      { label: 'Close', fn: () => { } },
      { label: 'Copy', main: 1, fn: () => { navigator.clipboard.writeText(t).then(() => toast('Copied'), () => { $('dlgX').select(); toast('Press Ctrl+C to copy') }); return false } }]) };
 
