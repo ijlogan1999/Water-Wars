@@ -311,7 +311,8 @@ function deadEnds(where) {
       const out = new Set([seed]), st = [seed]; let open = false, mark = false;
       while (st.length && !open) { const i = st.pop(); if (i === start) { open = true; break } if (keep.has(i)) mark = true;
         for (const d of [1, -1, w, -w]) { const j = i + d; if (!out.has(j) && !cs.has(j) && walk(j)) { out.add(j); st.push(j) } } }
-      if (open || mark || out.size < 4 || out.size > 400) continue;
+      // a pocket counts when it runs at least 4 squares (8 m) deep past its doorway; a shallow corner of a room does not
+      if (open || mark || out.size < 4 * cut.cells.length || out.size > 400) continue;
       const nearClimb = [...out].some(i => [1, -1, w, -w].some(d => G[Math.floor((i + d) / w)][(i + d) % w] === 'c'));
       const first = Math.min(...out); found.push({ cells: out, n: out.size, c: first % w, r: Math.floor(first / w), climb: nearClimb });
     }
