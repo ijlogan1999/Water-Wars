@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Water Wars Map Builder</title>
+<meta name="claude:search" content="A top-down map editor for a neighborhood water gun shooter. Paint a grid of 2 m squares with houses, hedges, fences, streets, cars and spawn points, see live checks and walking distances, and copy the drawing out as text for the game's map tools. Works like a pixel-art or tile map editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly workbench for one person building maps, plain and quick.
+   IDEA: a blueprint sheet pinned to the garage wall, with crayon swatches beside it.
+   PICTURE: the map itself, big, in the middle; everything else hugs it.
+   COLOUR and TYPE: deep blueprint blue, orange and teal crew colours; Fredoka titles, Inter text.
+   LAYOUT: palette left, map centre, checks right; stacks on narrow screens. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eef4,#0f1a28);--panel:light-dark(#ffffff,#16263a);--ink:light-dark(#14202e,#e6edf5);--mut:light-dark(#5a6b7e,#93a5ba);--line:light-dark(#d3dce6,#26384f);--sheet:#1d3a5f;--or:#ff8a1f;--tl:#18b8b8;--bad:#e8251a;--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;height:100vh;display:flex;flex-direction:column}
+h1,h2{font-family:Fredoka,Inter,sans-serif;font-weight:600;margin:0;line-height:1.05}
+h1{font-size:24px}h2{font-size:15px;margin:14px 0 6px;color:var(--mut);font-weight:500}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--sheet);color:#fff}
+header h1{margin-right:8px}header h1 span{color:var(--or)}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:0 10px;cursor:pointer}
+header button,header select{background:#2b4f7c;border-color:#3d6596;color:#fff}
+button:hover{filter:brightness(1.08)}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--or);outline-offset:1px}
+button.on{background:var(--or);border-color:var(--or);color:#111}
+input[type=text],input[type=number],textarea{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 8px;font-size:16px;width:100%}
+main{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr) 290px;min-height:0}
+aside{background:var(--panel);overflow-y:auto;padding:6px 12px 16px;border-right:1px solid var(--line)}
+aside.r{border-right:0;border-left:1px solid var(--line)}
+.pal{display:grid;grid-template-columns:1fr;gap:2px}
+.sw{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;border:2px solid transparent;cursor:pointer;background:none;min-height:30px;text-align:left;width:100%}
+.sw i{width:22px;height:22px;border-radius:4px;flex:none;border:1px solid #0003;display:grid;place-items:center;font:600 12px Inter;font-style:normal;color:#fff;text-shadow:0 1px 1px #0008}
+.sw b{font-family:ui-monospace,Menlo,monospace;width:14px;color:var(--mut)}
+.sw.sel{border-color:var(--or);background:light-dark(#fff3e6,#2a2a22)}
+.tools{display:flex;flex-wrap:wrap;gap:4px}.tools button{flex:1 1 auto}
+#wrap{position:relative;overflow:hidden;background:#0b1522 radial-gradient(#ffffff10 1px,transparent 1px) 0 0/16px 16px;touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#hud{position:absolute;left:8px;bottom:8px;background:#000a;color:#fff;padding:4px 8px;border-radius:6px;font-size:13px;pointer-events:none}
+#zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:4px}
+#zoom button{background:#000a;color:#fff;border-color:#fff3;min-width:36px}
+.chk{list-style:none;padding:0;margin:0;font-size:13px}.chk li{padding:3px 0 3px 18px;position:relative}
+.chk li::before{content:"";position:absolute;left:2px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.chk li.bad::before{background:var(--bad)}.chk li.warn::before{background:#f2b90f}
+.chk li[data-c]{cursor:pointer;text-decoration:underline dotted}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 4px;border-bottom:1px solid var(--line)}td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.good{color:var(--ok);font-weight:600}td.off{color:var(--bad);font-weight:600}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{font-size:13px;color:var(--mut);width:52px;flex:none}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.grid4 button{padding:0 2px;font-size:12px}
+dialog{border:0;border-radius:12px;background:var(--panel);color:var(--ink);width:min(760px,94vw);padding:16px;box-shadow:0 20px 60px #0008}
+dialog::backdrop{background:#0008}
+dialog textarea{height:50vh;font:12px/1.25 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto}
+.dl{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.note{font-size:12px;color:var(--mut)}
+#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--or);color:#111;padding:6px 14px;border-radius:8px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(max-width:900px){body{height:auto}main{grid-template-columns:1fr}#wrap{height:70vh;order:-1}aside,aside.r{border:0;border-top:1px solid var(--line)}.pal{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Water Wars <span>Map Builder</span></h1>
+  <select id="load" aria-label="Open a map"><option value="">Open a map…</option></select>
+  <button id="new">New map</button>
+  <button id="imp">Paste in…</button>
+  <button id="exp">Copy out for the game</button>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+</header>
+<main>
+<aside>
+  <h2>Tool</h2>
+  <div class="tools" id="tools">
+    <button data-t="brush" class="on" title="B">Brush</button>
+    <button data-t="rect" title="R">Box</button>
+    <button data-t="line" title="L">Line</button>
+    <button data-t="fill" title="F">Fill</button>
+    <button data-t="pick" title="I">Pick</button>
+  </div>
+  <div class="row" style="margin-top:6px"><label for="bsize">Brush</label><select id="bsize"><option value="1">1 square</option><option value="2">2 × 2</option><option value="3">3 × 3</option><option value="5">5 × 5</option></select></div>
+  <p class="note">Left button paints. Right button picks up a letter. Scroll to zoom, hold Space or the middle button and drag to move.</p>
+  <div id="pal"></div>
+</aside>
+<div id="wrap"><canvas id="cv"></canvas><div id="hud">Point at the map</div>
+  <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit">Fit</button></div></div>
+<aside class="r">
+  <h2>Map</h2>
+  <div class="row"><label for="fname">Name</label><input type="text" id="fname"></div>
+  <div class="row"><label for="fmode">Mode</label><select id="fmode" style="flex:1"><option value="plant">Plant / defuse</option><option value="flag">Flag Rush</option></select></div>
+  <div class="row"><label for="fstart">Start</label><input type="text" id="fstart" placeholder="where attackers start"></div>
+  <div class="row"><label for="fA">Site A</label><input type="text" id="fA"></div>
+  <div class="row"><label for="fB">Site B</label><input type="text" id="fB"></div>
+  <div class="row"><label for="fnote">Note</label><textarea id="fnote" rows="2"></textarea></div>
+  <div id="size" class="note"></div>
+  <h2>Grow or shrink the edges</h2>
+  <div class="grid4" id="edges"></div>
+  <div class="tools" style="margin-top:6px">
+    <button id="spin" title="Copies the top half onto the bottom, turned half way round, so both sides get the same map">Mirror top half to bottom</button>
+  </div>
+  <label class="note" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="showL"> Show letters</label>
+  <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="showR" checked> Show 10 m ruler</label>
+  <h2>Walking distances</h2>
+  <table id="dist"></table>
+  <p class="note" id="distnote"></p>
+  <h2>Checks</h2>
+  <ul class="chk" id="chk"></ul>
+</aside>
+</main>
+<dialog id="dlg"><h1 id="dlgT" style="font-size:20px"></h1><p class="note" id="dlgN"></p><textarea id="dlgX" spellcheck="false" aria-label="Map text"></textarea>
+  <div class="dl" id="dlgB"></div></dialog>
+<div id="toast"></div>
+<script>
+{
+const MAPS = /*MAPS*/[];
+// ---- the letters (same as Tools/blueprint.py) --------------------------------
+const L = [
+ ['Ground you walk on'],
+ ['.', '#9fce7a', 'Grass'], [',', '#d9d5cc', 'Pavement'], [':', '#77777c', 'Street (asphalt)'], [';', '#c9a777', 'Dirt'], ['s', '#ead9a0', 'Sand'],
+ ['g', '#f1ede4', 'Open garage floor (3 wide, 4 deep)'], ['p', '#ff9cc4', 'Party tent floor'],
+ ['Starts and sites'],
+ ['1', '#ff8a1f', 'Attackers start (Orange)'], ['2', '#18b8b8', 'Defenders start (Teal)'], ['A', '#3d8cff', 'Site A middle'], ['B', '#3d8cff', 'Site B middle'], ['F', '#ffd400', 'Flag (Flag Rush only)'],
+ ['^', '#c49a6c', 'Treehouse, ramp north'], ['v', '#c49a6c', 'Treehouse, ramp south'], ['<', '#c49a6c', 'Treehouse, ramp west'], ['>', '#c49a6c', 'Treehouse, ramp east'],
+ ['Houses and buildings'],
+ ['H', '#b5654b', 'Two-storey house'], ['I', '#a65a42', 'Two-storey house (next door)'], ['J', '#c06e52', 'Two-storey house'], ['K', '#9c5440', 'Two-storey house'],
+ ['h', '#d9a28c', 'One-storey house'], ['i', '#cf947d', 'One-storey house (next door)'], ['j', '#e2ae99', 'One-storey house'], ['k', '#c88a73', 'One-storey house'],
+ ['G', '#8d8d8a', 'Garage, door shut'], ['S', '#6f8266', 'Shed'], ['Q', '#a86a4c', 'School block'], ['P', '#d9b26f', 'Portable classroom'],
+ ['Walls'],
+ ['X', '#2f6b2a', 'Hedge (solid, 4.2 m)'], ['T', '#1f4f1c', 'Trees and brush (6 m)'], ['-', '#7a5230', 'Fence east-west'], ['|', '#7a5230', 'Fence north-south'], ['+', '#7a5230', 'Fence corner or T'],
+ ['Z', '#f08a24', 'Road work (closes a street)'], ['_', '#b9dc9a', 'Closed yard (nobody gets in)'],
+ ['Cover'],
+ ['V', '#3b5f9c', 'Vehicle (2 car, 3 van, 4 truck, 5 RV)'], ['Y', '#f2b90f', 'School bus (5 in a row)'],
+ ['o', '#b08556', 'Crates (shoot over)'], ['w', '#69bdf0', 'Pool (shoot over)'], ['b', '#b9bdc4', 'Bleachers (shoot over)'],
+ ['D', '#2f5f8f', 'Dumpster (shoot over)'], ['l', '#8a5a2b', 'Logs (shoot over, 1 wide)'], ['~', '#3f86c9', 'Water (see across, no walking)'],
+ ['Climbing and see-through'],
+ ['c', '#d9a76a', 'Climb crates 1 m (one jump up)'], ['C', '#a8743f', 'Tall climb crates 2.1 m (jump on from c)'],
+ ['n', '#9aa3ad', 'Chain-link fence (see and shoot through)'],
+];
+const INFO = {}; L.forEach(e => { if (e.length > 1) INFO[e[0]] = { c: e[1], n: e[2] } });
+const GROUND = new Set('.,:;s'), MARKS = new Set('12ABF'), RAMP = { '>': 0, '^': 1, '<': 2, 'v': 3 };
+const WALK = new Set([...'.,:;s12ABFgp^v<>']), FENCE = new Set('-|+');
+const KNOWN = new Set(Object.keys(INFO));
+// targets: the real-map ranges from the 2026-11-26 tactical shooter audit (none set yet for Flag Rush)
+const SPEC = { plant: [['1', 'A', 'Attackers to A', 74, 132], ['1', 'B', 'Attackers to B', 74, 132], ['2', 'A', 'Defenders to A', 24, 76], ['2', 'B', 'Defenders to B', 24, 76], ['A', 'B', 'A to B', 76, 116]],
+  flag: [['1', 'F', 'Orange to flag', 0, 999], ['2', 'F', 'Teal to flag', 0, 999], ['F', 'A', 'Flag to Orange zone', 0, 999], ['F', 'B', 'Flag to Teal zone', 0, 999], ['1', '2', 'Start to start', 0, 999]] };
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('wrap');
+let G = [], meta = {}, cur = 'X', tool = 'brush', bsize = 1, showL = false, showR = true;
+let deadCells = new Set(), zoom = 12, panX = 20, panY = 20, hover = null, drag = null, spaceDown = false, problems = [], unreach = new Set();
+const undoS = [], redoS = [];
+
+// ---- palette ----------------------------------------------------------------
+$('pal').innerHTML = L.map(e => e.length === 1 ? `<h2>${e[0]}</h2>` :
+  `<button class="sw" data-k="${esc(e[0])}" title="${esc(e[2])}"><i style="background:${e[1]}">${'12ABF'.includes(e[0]) ? esc(e[0]) : ''}</i><b>${esc(e[0])}</b><span>${esc(e[2])}</span></button>`).join('');
+$('pal').addEventListener('click', ev => { const b = ev.target.closest('.sw'); if (b) setCur(b.dataset.k) });
+function setCur(k) { cur = k; document.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.dataset.k === k)) }
+function setTool(t) { tool = t; document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.t === t)) }
+$('tools').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) setTool(b.dataset.t) });
+$('bsize').onchange = e => bsize = +e.target.value;
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) }
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.opacity = 0, 1600) }
+
+// ---- map state --------------------------------------------------------------
+const H = () => G.length, W = () => G[0].length;
+const at = (c, r) => r >= 0 && r < H() && c >= 0 && c < W() ? G[r][c] : null;
+function snap() { return { G: G.map(r => r.slice()), meta: { ...meta } } }
+function push() { undoS.push(snap()); if (undoS.length > 200) undoS.shift(); redoS.length = 0 }
+function restore(s) { G = s.G.map(r => r.slice()); meta = { ...s.meta }; fillMeta(); changed() }
+function setMap(rows, m) { G = rows.map(r => [...r]); meta = { name: 'New map', start: '', A: '', B: '', note: '', mode: 'plant', ...m }; delete meta.rows; fillMeta(); fit(); changed() }
+function blank(w, h) { const rows = []; for (let r = 0; r < h; r++) rows.push(r === 0 || r === h - 1 ? 'X'.repeat(w) : 'X' + '.'.repeat(w - 2) + 'X'); return rows }
+function fillMeta() { $('fname').value = meta.name || ''; $('fstart').value = meta.start || ''; $('fA').value = meta.A || ''; $('fB').value = meta.B || ''; $('fnote').value = meta.note || ''; $('fmode').value = meta.mode || 'plant' }
+['fname', 'fstart', 'fA', 'fB', 'fnote'].forEach(id => $(id).addEventListener('input', e => { meta[{ fname: 'name', fstart: 'start', fA: 'A', fB: 'B', fnote: 'note' }[id]] = e.target.value; save() }));
+$('fmode').onchange = e => { meta.mode = e.target.value; changed() };
+
+let saveT; function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('ww-map-draft', JSON.stringify({ rows: G.map(r => r.join('')), ...meta })) } catch (e) { } }, 300) }
+function changed() { check(); draw(); save(); $('size').textContent = `${W()} × ${H()} squares = ${W() * 2} × ${H() * 2} m` }
+
+// ---- painting ---------------------------------------------------------------
+function put(c, r, k) { if (c >= 0 && r >= 0 && c < W() && r < H()) G[r][c] = k }
+function stamp(c, r) { const o = Math.floor((bsize - 1) / 2); for (let y = 0; y < bsize; y++) for (let x = 0; x < bsize; x++) put(c - o + x, r - o + y, cur) }
+function lineCells(a, b) { const out = []; let [x0, y0] = a, [x1, y1] = b; const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx - dy;
+  for (; ;) { out.push([x0, y0]); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 > -dy) { e -= dy; x0 += sx } if (e2 < dx) { e += dx; y0 += sy } } return out }
+function flood(c, r) { const from = at(c, r); if (from === null || from === cur) return; const st = [[c, r]];
+  while (st.length) { const [x, y] = st.pop(); if (at(x, y) !== from) continue; G[y][x] = cur; st.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]) } }
+function cellAt(ev) { const b = cv.getBoundingClientRect(); return [Math.floor((ev.clientX - b.left - panX) / zoom), Math.floor((ev.clientY - b.top - panY) / zoom)] }
+
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', ev => {
+  cv.setPointerCapture(ev.pointerId); const p = cellAt(ev);
+  if (ev.button === 1 || spaceDown) { drag = { pan: 1, x: ev.clientX - panX, y: ev.clientY - panY }; return }
+  if (ev.button === 2 || tool === 'pick') { const k = at(...p); if (k) { setCur(k); if (tool === 'pick') setTool('brush') } return }
+  if (ev.button !== 0) return;
+  push();
+  if (tool === 'fill') { flood(...p); changed(); return }
+  if (tool === 'brush') { stamp(...p); drag = { last: p }; draw(); return }
+  drag = { from: p, to: p, base: G.map(r => r.slice()) };
+});
+cv.addEventListener('pointermove', ev => {
+  const p = cellAt(ev); hover = p; hud(p);
+  if (!drag) { draw(); return }
+  if (drag.pan) { panX = ev.clientX - drag.x; panY = ev.clientY - drag.y; draw(); return }
+  if (drag.last) { for (const q of lineCells(drag.last, p)) stamp(...q); drag.last = p; draw(); return }
+  drag.to = p; G = drag.base.map(r => r.slice());
+  if (tool === 'rect') { const [a, b] = [drag.from, p]; for (let y = Math.min(a[1], b[1]); y <= Math.max(a[1], b[1]); y++) for (let x = Math.min(a[0], b[0]); x <= Math.max(a[0], b[0]); x++) put(x, y, cur) }
+  else for (const q of lineCells(drag.from, p)) stamp(...q);
+  draw();
+});
+cv.addEventListener('pointerup', () => { if (drag && !drag.pan) changed(); drag = null });
+cv.addEventListener('pointerleave', () => { hover = null; draw() });
+cv.addEventListener('wheel', ev => { ev.preventDefault(); const b = cv.getBoundingClientRect(); zoomAt(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX - b.left, ev.clientY - b.top) }, { passive: false });
+function zoomAt(f, x, y) { const nz = Math.max(3, Math.min(60, zoom * f)); panX = x - (x - panX) * nz / zoom; panY = y - (y - panY) * nz / zoom; zoom = nz; draw() }
+$('zin').onclick = () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2);
+$('zout').onclick = () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2);
+$('zfit').onclick = () => { fit(); draw() };
+function fit() { const w = cv.clientWidth || 600, h = cv.clientHeight || 500; zoom = Math.max(3, Math.min((w - 30) / W(), (h - 30) / H())); panX = (w - zoom * W()) / 2; panY = (h - zoom * H()) / 2 }
+function hud(p) { const k = at(...p); $('hud').textContent = k === null ? 'Outside the map' : `Row ${p[1]}, column ${p[0]} · ${p[0] * 2}–${p[0] * 2 + 2} m east, ${p[1] * 2} m from the north edge · ${k} ${INFO[k] ? INFO[k].n : 'unknown letter'}` }
+
+addEventListener('keydown', ev => {
+  if (ev.target.matches('input,textarea,select') || $('dlg').open) return;
+  if (ev.code === 'Space') { spaceDown = true; cv.style.cursor = 'grab'; ev.preventDefault() }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const t = { b: 'brush', r: 'rect', l: 'line', f: 'fill', i: 'pick' }[ev.key.toLowerCase()]; if (t && !ev.shiftKey) setTool(t);
+});
+addEventListener('keyup', ev => { if (ev.code === 'Space') { spaceDown = false; cv.style.cursor = 'crosshair' } });
+function undo() { if (!undoS.length) return; redoS.push(snap()); restore(undoS.pop()) }
+function redo() { if (!redoS.length) return; undoS.push(snap()); restore(redoS.pop()) }
+$('undo').onclick = undo; $('redo').onclick = redo;
+
+// ---- edges and mirror -------------------------------------------------------
+const EDGES = [['north', 'Top'], ['south', 'Bottom'], ['west', 'Left'], ['east', 'Right']];
+$('edges').innerHTML = EDGES.map(([k, n]) => `<button data-e="${k}" data-d="1">${n} +</button>`).join('') + EDGES.map(([k, n]) => `<button data-e="${k}" data-d="-1">${n} −</button>`).join('');
+$('edges').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; push(); edge(b.dataset.e, +b.dataset.d); changed() });
+function edge(side, d) {
+  // grow: copy the outside ring so the edge stays solid; shrink: drop a row/column (keeps at least 6)
+  if (d > 0) {
+    if (side === 'north' || side === 'south') { const i = side === 'north' ? 0 : H() - 1; G.splice(side === 'north' ? 0 : H(), 0, G[i].slice()); }
+    else G.forEach(r => side === 'west' ? r.unshift(r[0]) : r.push(r[r.length - 1]));
+    if (side === 'north') panY -= zoom; if (side === 'west') panX -= zoom;
+  } else {
+    if ((side === 'north' || side === 'south') ? H() <= 6 : W() <= 6) return;
+    if (side === 'north') G.shift(); else if (side === 'south') G.pop(); else G.forEach(r => side === 'west' ? r.shift() : r.pop());
+  }
+}
+const SWAP = { '1': '2', '2': '1', 'A': 'B', 'B': 'A', '^': 'v', 'v': '^', '<': '>', '>': '<' };
+$('spin').onclick = () => {
+  push(); const h = H(), w = W(), half = Math.floor(h / 2);
+  for (let r = 0; r < half; r++) for (let c = 0; c < w; c++) { const k = G[r][c]; G[h - 1 - r][w - 1 - c] = SWAP[k] || k }
+  changed(); toast('The bottom half is now a copy of the top half, turned round');
+};
+
+// ---- checks (the same rules as blueprint.py) -------------------------------
+function check() {
+  problems = []; unreach = new Set(); const h = H(), w = W(), walk = (c, r) => WALK.has(at(c, r));
+  const where = {}; let floor = 0, unk = 0;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const k = G[r][c];
+    if (!KNOWN.has(k)) { if (unk++ < 5) problems.push(['bad', `Row ${r} column ${c}: no such letter "${k}"`, c, r]) }
+    if (WALK.has(k)) { floor++; if (r === 0 || c === 0 || r === h - 1 || c === w - 1) problems.push(['bad', `Row ${r} column ${c}: the outside ring must be solid`, c, r]) }
+    if (MARKS.has(k)) (where[k] = where[k] || []).push([c, r]);
+    if (WALK.has(k)) for (const dc of [1, -1]) if (walk(c + dc, r + 1) && !walk(c + dc, r) && !walk(c, r + 1)) problems.push(['bad', `Row ${r} column ${c}: floor touches floor only at a corner`, c, r]);
+    if (k === '_') { let open = false; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (walk(c + x, r + y)) open = true; if (open) problems.push(['bad', `Row ${r} column ${c}: closed yard is open to floor`, c, r]) }
+    if (k === '-' || k === '|') { const ds = k === '-' ? [[0, -1], [0, 1]] : [[1, 0], [-1, 0]];
+      for (const [x, y] of ds) { const nb = at(c + x, r + y); if (nb !== null && !WALK.has(nb) && !FENCE.has(nb) && nb !== '_') { problems.push(['bad', `Row ${r} column ${c}: a fence right beside "${nb}" leaves a thin slot; keep floor on both sides`, c, r]); break } } }
+  }
+  const flag = meta.mode === 'flag';
+  for (const m of '12AB' + (flag ? 'F' : '')) { const n = (where[m] || []).length; if (n !== 1) problems.push(['bad', `Needs exactly one "${m}" (${INFO[m].n}); found ${n}`]) }
+  if (!flag && where.F) problems.push(['warn', 'There is a flag "F" but the mode is Plant / defuse']);
+  // reachability and walking distances from each mark
+  const dist = {};
+  for (const m of '12ABF') if (where[m] && where[m].length === 1) dist[m] = bfs(where[m][0]);
+  if (dist['1']) { for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (WALK.has(G[r][c]) && dist['1'][r * w + c] === Infinity) unreach.add(r * w + c);
+    if (unreach.size) { const f = [...unreach][0]; problems.push(['bad', `${unreach.size} squares of floor can't be reached from the attackers' start (red on the map)`, f % w, Math.floor(f / w)]) } }
+  // dead ends: a pocket of floor whose only way in is one doorway (3 squares or narrower)
+  deadCells = new Set();
+  if (dist['1']) for (const d of deadEnds(where)) { problems.push(['warn', d.climb ? `Row ${d.r} column ${d.c}: dead end (${d.n * 4} m²), but climb crates lead out of it` : `Row ${d.r} column ${d.c}: dead end (${d.n * 4} m²): one way in, no way through. Add a second exit or climb crates`, d.c, d.r]); if (!d.climb) d.cells.forEach(i => deadCells.add(i)) }
+  // vehicles: a run of V must be 2-5 long
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (G[r][c] === 'V' && at(c - 1, r) !== 'V' && at(c, r - 1) !== 'V') {
+    let a = 0, b = 0; while (at(c + a, r) === 'V') a++; while (at(c, r + b) === 'V') b++; const n = Math.max(a, b);
+    if (Math.min(a, b) > 1 || n < 2 || n > 5) problems.push(['warn', `Row ${r} column ${c}: a vehicle should be one straight row of 2 to 5 "V"`, c, r]) }
+  // distances table
+  const box = w * h * 4, fm = floor * 4;
+  const rows = (SPEC[meta.mode] || SPEC.plant).map(([a, b, n, lo, hi]) => {
+    const d = dist[a] && where[b] && where[b].length === 1 ? dist[a][where[b][0][1] * w + where[b][0][0]] : null;
+    const v = d == null || d === Infinity ? '—' : Math.round(d) + ' m', ok = d != null && d >= lo && d <= hi, judged = hi < 999 && d != null && d !== Infinity;
+    return `<tr><td>${n}</td><td class="n ${judged ? ok ? 'good' : 'off' : ''}">${v}</td><td class="n note">${hi < 999 ? lo + '–' + hi : ''}</td></tr>` });
+  rows.push(`<tr><td>Floor you can walk on</td><td class="n">${fm.toLocaleString()} m²</td><td class="n note">${meta.mode === 'flag' ? '' : '5,000–6,500'}</td></tr>`);
+  rows.push(`<tr><td>Solid</td><td class="n ${100 - fm / box * 100 >= 40 ? 'good' : 'off'}">${Math.round(100 - fm / box * 100)}%</td><td class="n note">40%+</td></tr>`);
+  $('dist').innerHTML = rows.join('');
+  $('distnote').textContent = 'Shortest walk on the squares, diagonals allowed. The right column is the range on real tactical-shooter maps, from the map audit. The game’s own tools measure more exactly.';
+  $('chk').innerHTML = problems.length ? problems.slice(0, 40).map(p => `<li class="${p[0]}" ${p[2] != null ? `data-c="${p[2]}" data-r="${p[3]}"` : ''}>${esc(p[1])}</li>`).join('') + (problems.length > 40 ? `<li class="warn">…and ${problems.length - 40} more</li>` : '')
+    : '<li>Looks good: solid edge, one of each start and site, every floor square reachable, no dead ends.</li>';
+}
+$('chk').addEventListener('click', ev => { const li = ev.target.closest('li[data-c]'); if (!li) return; const c = +li.dataset.c, r = +li.dataset.r; zoom = Math.max(zoom, 18); panX = cv.clientWidth / 2 - (c + .5) * zoom; panY = cv.clientHeight / 2 - (r + .5) * zoom; flash = [c, r]; draw(); setTimeout(() => { flash = null; draw() }, 1200) });
+let flash = null;
+function deadEnds(where) {
+  const w = W(), h = H(), walk = i => WALK.has(G[Math.floor(i / w)][i % w]);
+  const keep = new Set(); for (const m of '2ABF') for (const [c, r] of where[m] || []) keep.add(r * w + c);
+  const cuts = [];
+  for (let r = 1; r < h - 1; r++) { let c = 1; while (c < w - 1) { if (!WALK.has(G[r][c])) { c++; continue } let e = c; while (WALK.has(G[r][e + 1])) e++; if (e - c < 3) cuts.push({ cells: Array.from({ length: e - c + 1 }, (_, k) => r * w + c + k), sides: [-w, w] }); c = e + 1 } }
+  for (let c = 1; c < w - 1; c++) { let r = 1; while (r < h - 1) { if (!WALK.has(G[r][c])) { r++; continue } let e = r; while (WALK.has(G[e + 1][c])) e++; if (e - r < 3) cuts.push({ cells: Array.from({ length: e - r + 1 }, (_, k) => (r + k) * w + c), sides: [-1, 1] }); r = e + 1 } }
+  const s1 = where['1'][0], start = s1[1] * w + s1[0], found = [], seen = new Set();
+  for (const cut of cuts) {
+    const cs = new Set(cut.cells); if (cs.has(start)) continue;
+    for (const sd of cut.sides) {
+      const seed = cut.cells.map(i => i + sd).find(i => walk(i) && !cs.has(i)); if (seed == null) continue;
+      // flood from that side without crossing the cut; stop if it reaches the attackers' start
+      const out = new Set([seed]), st = [seed]; let open = false, mark = false;
+      while (st.length && !open) { const i = st.pop(); if (i === start) { open = true; break } if (keep.has(i)) mark = true;
+        for (const d of [1, -1, w, -w]) { const j = i + d; if (!out.has(j) && !cs.has(j) && walk(j)) { out.add(j); st.push(j) } } }
+      // a pocket counts when it runs at least 4 squares (8 m) deep past its doorway; a shallow corner of a room does not
+      if (open || mark || out.size < 4 * cut.cells.length || out.size > 400) continue;
+      const nearClimb = [...out].some(i => [1, -1, w, -w].some(d => G[Math.floor((i + d) / w)][(i + d) % w] === 'c'));
+      const first = Math.min(...out); found.push({ cells: out, n: out.size, c: first % w, r: Math.floor(first / w), climb: nearClimb });
+    }
+  }
+  // keep the biggest pocket in each place (a long dead-end path is cut many times over)
+  found.sort((a, b) => b.n - a.n);
+  return found.filter(f => { if ([...f.cells].some(i => seen.has(i))) return false; f.cells.forEach(i => seen.add(i)); return true });
+}
+function bfs([c0, r0]) {  // shortest walk on 8 neighbours, 2 m per square, no cutting corners
+  const w = W(), d = new Float64Array(w * H()).fill(Infinity), hp = [], ok = (c, r) => WALK.has(at(c, r));
+  const pushH = (v, i) => { hp.push([v, i]); let j = hp.length - 1; while (j) { const p = (j - 1) >> 1; if (hp[p][0] <= hp[j][0]) break; [hp[p], hp[j]] = [hp[j], hp[p]]; j = p } };
+  const popH = () => { const top = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; let j = 0; for (; ;) { let m = j; const a = 2 * j + 1, b = a + 1; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (b < hp.length && hp[b][0] < hp[m][0]) m = b; if (m === j) break; [hp[m], hp[j]] = [hp[j], hp[m]]; j = m } } return top };
+  d[r0 * w + c0] = 0; pushH(0, r0 * w + c0);
+  while (hp.length) { const [dd, i] = popH(); if (dd > d[i]) continue; const c = i % w, r = (i - c) / w;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { if (!x && !y) continue; const nc = c + x, nr = r + y; if (!ok(nc, nr)) continue; if (x && y && (!ok(c + x, r) || !ok(c, r + y))) continue;
+      const nd = dd + (x && y ? 2.828 : 2), j = nr * w + nc; if (nd < d[j]) { d[j] = nd; pushH(nd, j) } } }
+  return d;
+}
+
+// ---- drawing ----------------------------------------------------------------
+function draw() {
+  const dpr = devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
+  if (cv.width !== cw * dpr || cv.height !== ch * dpr) { cv.width = cw * dpr; cv.height = ch * dpr }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
+  if (!G.length) return;
+  const z = zoom, h = H(), w = W();
+  ctx.save(); ctx.translate(panX, panY);
+  ctx.fillStyle = '#000'; ctx.globalAlpha = .35; ctx.fillRect(6, 6, w * z, h * z); ctx.globalAlpha = 1;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const k = G[r][c], x = c * z, y = r * z, inf = INFO[k];
+    if (FENCE.has(k) || MARKS.has(k) || k in RAMP || k === 'n') ctx.fillStyle = groundNear(c, r);
+    else ctx.fillStyle = inf ? inf.c : '#ff00ff';
+    ctx.fillRect(x, y, z + .5, z + .5);
+    if (k === 'n') { ctx.strokeStyle = '#5d6670'; ctx.lineWidth = Math.max(1, z / 14); ctx.beginPath(); for (let i = 0; i <= 4; i++) { ctx.moveTo(x + i * z / 4, y); ctx.lineTo(x, y + i * z / 4); ctx.moveTo(x + z - i * z / 4, y + z); ctx.lineTo(x + z, y + z - i * z / 4); ctx.moveTo(x + i * z / 4, y); ctx.lineTo(x + z, y + z - i * z / 4); ctx.moveTo(x, y + i * z / 4); ctx.lineTo(x + z - i * z / 4, y + z) } ctx.stroke() }
+    if ((k === 'c' || k === 'C') && z >= 6) { ctx.fillStyle = '#fff'; const n = k === 'c' ? 1 : 2; for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.arc(x + z * (n === 1 ? .5 : .32 + i * .36), y + z * .5, Math.max(1.5, z * .12), 0, 7); ctx.fill() } }
+    if (k === 'V' || k === 'Y' || k === 'o' || k === 'D' || k === 'l' || k === 'w' || k === 'b' || k === 'S') { ctx.fillStyle = '#0000001f'; ctx.fillRect(x, y + z * .8, z, z * .2) }
+  }
+  // outlines between different solid things, so houses read as houses
+  ctx.strokeStyle = '#0000008c'; ctx.lineWidth = Math.max(1, z / 12); ctx.beginPath();
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c]; if (WALK.has(k) || FENCE.has(k) || k === 'n') continue;
+    const e = (nb, x0, y0, x1, y1) => { if (nb !== k) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1) } };
+    e(at(c, r - 1), c * z, r * z, (c + 1) * z, r * z); e(at(c, r + 1), c * z, (r + 1) * z, (c + 1) * z, (r + 1) * z);
+    e(at(c - 1, r), c * z, r * z, c * z, (r + 1) * z); e(at(c + 1, r), (c + 1) * z, r * z, (c + 1) * z, (r + 1) * z) }
+  ctx.stroke();
+  // fences down the middle of their squares
+  ctx.strokeStyle = INFO['-'].c; ctx.lineWidth = Math.max(2, z / 4); ctx.lineCap = 'round'; ctx.beginPath();
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c]; if (!FENCE.has(k)) continue; const mx = (c + .5) * z, my = (r + .5) * z;
+    const conn = (dc, dr) => { const nb = at(c + dc, r + dr); return FENCE.has(nb) && (nb === '+' || (dr ? nb === '|' : nb === '-')) || (nb !== null && !WALK.has(nb) && !FENCE.has(nb)) };
+    const hz = k === '-' || (k === '+' && (conn(1, 0) || conn(-1, 0))), vt = k === '|' || (k === '+' && (conn(0, 1) || conn(0, -1)));
+    if (hz) { ctx.moveTo(k === '+' && !conn(-1, 0) ? mx : c * z, my); ctx.lineTo(k === '+' && !conn(1, 0) ? mx : (c + 1) * z, my) }
+    if (vt) { ctx.moveTo(mx, k === '+' && !conn(0, -1) ? my : r * z); ctx.lineTo(mx, k === '+' && !conn(0, 1) ? my : (r + 1) * z) }
+    if (k === '+' && !hz && !vt) { ctx.moveTo(mx - 1, my); ctx.lineTo(mx + 1, my) } }
+  ctx.stroke();
+  // unreachable floor
+  if (unreach.size) { ctx.fillStyle = '#e8251a88'; for (const i of unreach) ctx.fillRect((i % w) * z, Math.floor(i / w) * z, z, z) }
+  if (deadCells.size) { ctx.fillStyle = '#f2b90f66'; for (const i of deadCells) ctx.fillRect((i % w) * z, Math.floor(i / w) * z, z, z) }
+  // marks and treehouses
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c], mx = (c + .5) * z, my = (r + .5) * z;
+    if (MARKS.has(k)) { const rad = k === 'A' || k === 'B' ? z * (meta.mode === 'flag' ? 5.5 : 4) : 0;
+      if (rad) { ctx.fillStyle = meta.mode === 'flag' ? (k === 'A' ? '#ff8a1f33' : '#18b8b833') : '#3d8cff33'; ctx.beginPath(); ctx.arc(mx, my, rad, 0, 7); ctx.fill() }
+      ctx.fillStyle = INFO[k].c; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx, my, Math.max(6, z * .9), 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = k === 'F' ? '#111' : '#fff'; ctx.font = `600 ${Math.max(9, z)}px Inter,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(k, mx, my + .5) }
+    if (k in RAMP) { const a = RAMP[k] * Math.PI / 2; ctx.fillStyle = '#c49a6c'; ctx.strokeStyle = '#222'; ctx.lineWidth = 1; ctx.fillRect(mx - z * 1.25, my - z * 1.25, z * 2.5, z * 2.5); ctx.strokeRect(mx - z * 1.25, my - z * 1.25, z * 2.5, z * 2.5);
+      ctx.strokeStyle = '#7a5230'; ctx.lineWidth = Math.max(2, z * .5); ctx.beginPath(); ctx.moveTo(mx + Math.cos(a) * z * 1.25, my - Math.sin(a) * z * 1.25); ctx.lineTo(mx + Math.cos(a) * z * 4.9, my - Math.sin(a) * z * 4.9); ctx.stroke() } }
+  // letters
+  if (showL && z >= 9) { ctx.font = `${Math.floor(z * .62)}px ui-monospace,Menlo,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = G[r][c]; if (MARKS.has(k)) continue; ctx.fillStyle = WALK.has(k) || k === '_' || k === 'Y' || k === 'b' || k === 'g' ? '#0009' : '#fffc'; ctx.fillText(k, (c + .5) * z, (r + .55) * z) } }
+  // grid
+  if (z >= 7) { ctx.strokeStyle = '#00000018'; ctx.lineWidth = 1; ctx.beginPath(); for (let c = 0; c <= w; c++) { ctx.moveTo(c * z, 0); ctx.lineTo(c * z, h * z) } for (let r = 0; r <= h; r++) { ctx.moveTo(0, r * z); ctx.lineTo(w * z, r * z) } ctx.stroke() }
+  if (showR) { ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1; ctx.beginPath(); for (let c = 0; c <= w; c += 5) { ctx.moveTo(c * z, 0); ctx.lineTo(c * z, h * z) } for (let r = 0; r <= h; r += 5) { ctx.moveTo(0, r * z); ctx.lineTo(w * z, r * z) } ctx.stroke();
+    ctx.fillStyle = '#cfe0f5'; ctx.font = '11px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; for (let c = 0; c <= w; c += 5) ctx.fillText(c * 2 + ' m', c * z, -3);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; for (let r = 0; r <= h; r += 5) ctx.fillText(r * 2 + ' m', -4, r * z) }
+  // hover and box/line preview outline
+  if (hover && !(drag && drag.pan) && at(...hover) !== null) { const o = tool === 'brush' ? Math.floor((bsize - 1) / 2) : 0, s = tool === 'brush' ? bsize : 1;
+    ctx.strokeStyle = '#ff8a1f'; ctx.lineWidth = 2; ctx.strokeRect((hover[0] - o) * z, (hover[1] - o) * z, s * z, s * z) }
+  if (drag && drag.from && tool === 'rect') { const [a, b] = [drag.from, drag.to]; ctx.fillStyle = '#fff'; ctx.font = '600 13px Inter'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.fillText(`${(Math.abs(a[0] - b[0]) + 1) * 2} × ${(Math.abs(a[1] - b[1]) + 1) * 2} m`, (Math.max(a[0], b[0]) + 1) * z + 4, Math.min(a[1], b[1]) * z) }
+  if (flash) { ctx.strokeStyle = '#e8251a'; ctx.lineWidth = 3; ctx.strokeRect((flash[0] - 1) * z, (flash[1] - 1) * z, 3 * z, 3 * z) }
+  ctx.restore();
+}
+function groundNear(c, r) { for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, -1]]) { const k = at(c + x, r + y); if (k && (GROUND.has(k) || k === 'g' || k === 'p')) return INFO[k].c } return INFO['.'].c }
+const ro = new ResizeObserver(() => { const first = !cv.width; draw(); if (first) { fit(); draw() } }); ro.observe(wrap);
+$('showL').onchange = e => { showL = e.target.checked; draw() };
+$('showR').onchange = e => { showR = e.target.checked; draw() };
+
+// ---- open, new, paste in, copy out -----------------------------------------
+$('load').innerHTML += MAPS.map((m, i) => `<option value="${i}">${esc(m.name)} (${m.rows[0].length * 2} × ${m.rows.length * 2} m${m.mode === 'flag' ? ', Flag Rush' : ''})</option>`).join('');
+$('load').onchange = e => { if (e.target.value === '') return; const m = MAPS[+e.target.value]; push(); setMap(m.rows, { ...m }); e.target.value = ''; toast('Opened ' + m.name) };
+function dialog(title, note, text, buttons) { $('dlgT').textContent = title; $('dlgN').textContent = note; $('dlgX').value = text; $('dlgX').readOnly = !buttons.some(b => b.edit);
+  $('dlgB').innerHTML = ''; for (const b of buttons) { const el = document.createElement('button'); el.textContent = b.label; if (b.main) el.className = 'on'; el.onclick = () => { if (b.fn() !== false) $('dlg').close() }; $('dlgB').append(el) }
+  $('dlg').showModal() }
+$('new').onclick = () => dialog('New map', 'Type the size in squares as "wide x tall" (one square is 2 m). Plant maps are about 54 x 52; Flag Rush maps are long, like 51 x 81. It starts as grass with a hedge round the edge.', '54 x 52',
+  [{ label: 'Cancel', fn: () => { } }, { label: 'Make it', main: 1, edit: 1, fn: () => { const m = $('dlgX').value.match(/(\d+)\D+(\d+)/); if (!m) { toast('Write it like 54 x 52'); return false }
+    const w = Math.max(6, Math.min(200, +m[1])), h = Math.max(6, Math.min(200, +m[2])); push(); setMap(blank(w, h), { name: 'New map' }) } }]);
+$('imp').onclick = () => dialog('Paste in a map', 'Paste a whole map block from Tools/newmaps.py, or just the rows of letters. Row numbers after the letters are fine.', '',
+  [{ label: 'Cancel', fn: () => { } }, { label: 'Open it', main: 1, edit: 1, fn: () => { const r = parse($('dlgX').value); if (!r) { toast('Could not find rows of letters of the same length'); return false } push(); setMap(r.rows, r.meta); toast('Opened ' + (r.meta.name || 'pasted map')) } }]);
+function parse(t) {
+  const meta = {}; for (const k of ['name', 'start', 'A', 'B', 'mode']) { const m = t.match(new RegExp('\\b' + k + '\\s*=\\s*"((?:[^"\\\\]|\\\\.)*)"')); if (m) meta[k] = m[1].replace(/\\"/g, '"') }
+  const nm = t.match(/note\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+)/); if (nm) meta.note = [...nm[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => x[1]).join('').replace(/\\"/g, '"');
+  const rad = t.match(/radius\s*=\s*([\d.]+)/); if (rad) meta.radius = +rad[1];
+  const g = t.match(/grid\s*=\s*"""([\s\S]*?)"""/); const body = g ? g[1] : t;
+  let rows = body.split('\n').map(l => l.trim().split(/\s+/)[0] || '').filter(l => l.length > 3 && !/^(dict|name|grid|note|extra|#)/.test(l));
+  if (!rows.length) return null; const len = rows[0].length; rows = rows.filter(r => r.length === len); if (rows.length < 6) return null;
+  return { rows, meta };
+}
+const py = s => '"' + String(s || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+function exportText() {
+  const w = W(), tens = [...Array(w)].map((_, i) => i >= 10 ? Math.floor(i / 10) % 10 : ' ').join(''), ones = [...Array(w)].map((_, i) => i % 10).join('');
+  const note = meta.note || '', chunks = note.match(/.{1,110}(\s|$)/g) || [''];
+  return ` dict(name=${py(meta.name)}, start=${py(meta.start)}${meta.mode === 'flag' ? ', mode="flag"' : ''},\n      A=${py(meta.A)}, B=${py(meta.B)}${meta.radius ? ', radius=' + meta.radius : ''},\n      note=${chunks.map(py).join('\n           ')},\n` +
+    `      # ${tens}\n      # ${ones}\n      grid="""\n` + G.map((r, i) => r.join('') + '  ' + String(i).padStart(2, '0')).join('\n') + '\n""",\n      extra=[]),\n';
+}
+$('exp').onclick = () => { const t = exportText(), bad = problems.filter(p => p[0] === 'bad').length;
+  dialog('Copy out for the game', (bad ? `Heads up: the checks list ${bad} problem${bad > 1 ? 's' : ''}; the game's tools will refuse the map until they are fixed. ` : '') + 'This is the map as one block for Tools/newmaps.py. Paste it to Claude in the project and it goes into the game, or paste it into the MAPS list yourself in place of the map with the same name.', t,
+    [...(window.self === window.top ? [{ label: 'Download .txt', fn: () => { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = (meta.name || 'map').replace(/\W+/g, '-').toLowerCase() + '.txt'; a.click() } catch (e) { toast('Download is blocked here; use Copy') } return false } }] : []),
+     { label: 'Close', fn: () => { } },
+     { label: 'Copy', main: 1, fn: () => { navigator.clipboard.writeText(t).then(() => toast('Copied'), () => { $('dlgX').select(); toast('Press Ctrl+C to copy') }); return false } }]) };
+
+// ---- start ------------------------------------------------------------------
+setCur('X');
+let start = null; try { start = JSON.parse(localStorage.getItem('ww-map-draft') || 'null') } catch (e) { }
+if (start && start.rows && start.rows.length >= 6) setMap(start.rows, start); else if (MAPS.length) setMap(MAPS[0].rows, MAPS[0]); else setMap(blank(54, 52), {});
+}
+</script>
+</body>
+</html>

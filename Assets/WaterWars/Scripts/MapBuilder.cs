@@ -124,6 +124,12 @@ namespace WaterWars
         static readonly Color Bark = new Color(0.42f, 0.3f, 0.2f);
         static readonly Color Leaves = new Color(0.24f, 0.47f, 0.2f);
         static readonly Color Plank = new Color(0.7f, 0.52f, 0.33f);
+        static readonly Color PlankLight = new Color(0.82f, 0.66f, 0.45f);
+        static readonly Color ChainGrey = new Color(0.55f, 0.57f, 0.6f);
+        static readonly Color ChainWire = new Color(0.68f, 0.7f, 0.72f);
+        // Climbing heights (keep in step with Tools/props.py HEIGHT): each is one jump above the last.
+        const float StepHeight = 1.0f, TallStepHeight = 2.1f;
+        const float ChainlinkHeight = 3.0f, ChainlinkStopHeight = 4.5f;
         static readonly Color Roof = new Color(0.45f, 0.25f, 0.22f);
         static readonly Color GarageGrey = new Color(0.72f, 0.72f, 0.7f);
         static readonly Color DarkWindow = new Color(0.2f, 0.25f, 0.32f);
@@ -1049,6 +1055,39 @@ namespace WaterWars
                         // Low enough to shoot over, tall enough to duck behind.
                         BoxProp(parent, "Crates", v, 1.3f, Plank);
                         break;
+                    case Prop.Kind.Step:
+                        // Climb crates: low enough to jump onto from the ground (Tuning.JumpHeight is 1.1 m).
+                        BoxProp(parent, "Climb Crates", v, StepHeight, PlankLight);
+                        break;
+                    case Prop.Kind.Tallstep:
+                    {
+                        // Tall climb crates: two jumps up (from climb crates), and one more jump reaches a shed roof (3.2 m).
+                        var t = BoxProp(parent, "Tall Climb Crates", v, TallStepHeight - 1.05f, Plank);
+                        Shapes.BoxOnGround("Tall Climb Crates Top", new Vector3(0f, TallStepHeight - 1.05f, 0f) + t.position, new Vector3(v[3] - 0.2f, 1.05f, v[4] - 0.2f), PlankLight, t);
+                        break;
+                    }
+                    case Prop.Kind.Chainlink:
+                    {
+                        // A chain-link fence: you see and shoot through it, nobody gets through or over it.
+                        // The stopping wall is invisible, tall enough that nobody jumps onto it, and on the
+                        // layer shots ignore (like water's edge). Posts and wires are only for looks.
+                        var t = BoxProp(parent, "Chain-Link Fence", v, ChainlinkStopHeight, ChainGrey);
+                        Object.DestroyImmediate(t.GetComponentInChildren<Renderer>());
+                        foreach (var c in t.GetComponentsInChildren<Collider>()) c.gameObject.layer = Shapes.WaterLayer;
+                        bool alongX = v[3] >= v[4];
+                        float len = alongX ? v[3] : v[4];
+                        Vector3 dir = alongX ? t.right : t.forward;
+                        int posts = Mathf.Max(2, Mathf.RoundToInt(len / 2f) + 1);
+                        for (int i = 0; i < posts; i++)
+                        {
+                            float f = -len * 0.5f + len * i / (posts - 1);
+                            Shapes.BoxOnGround("Post", t.position + dir * f, new Vector3(0.1f, ChainlinkHeight, 0.1f), ChainGrey, t, false);
+                        }
+                        Vector3 railSize = alongX ? new Vector3(len, 0.05f, 0.05f) : new Vector3(0.05f, 0.05f, len);
+                        for (float h = 0.25f; h <= ChainlinkHeight + 0.01f; h += 0.25f)
+                            Shapes.Box("Wire", t.position + Vector3.up * h, railSize, h > ChainlinkHeight - 0.1f ? ChainGrey : ChainWire, t, false);
+                        break;
+                    }
                     case Prop.Kind.Pool:
                         BoxProp(parent, "Above-Ground Pool", v, 1.2f, new Color(0.4f, 0.75f, 0.95f));
                         break;
