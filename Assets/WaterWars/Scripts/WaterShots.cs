@@ -82,8 +82,7 @@ namespace WaterWars
             float amount = baseSoak * zone.Multiplier;
             if (traveled > falloffStart) amount *= 0.6f; // far shots lose punch
             victim.TakeSoak(amount, shooter, shooter != null ? shooter.transform.position : zone.transform.position);
-            if (shooter != null && shooter.IsPlayer)
-                Hud.ShowHitMarker(zone.Zone == HitZoneType.Head, amount, zone.transform.position, victim.IsOut);
+            Hud.HitMarkerFor(shooter, zone.Zone == HitZoneType.Head, amount, zone.transform.position, victim.IsOut);
             // A big splash on whoever got hit, so everyone can see the hit land.
             Splash(zone.transform.position, WaterColor, 10, 2.5f);
             if (shooter != null && shooter.Kit != null) shooter.Kit.OnShotHit(victim, zone.Zone == HitZoneType.Head);
@@ -101,10 +100,20 @@ namespace WaterWars
 
             // Draw a short-lived streak. For you, start it a bit to the right and below
             // the eye, where your toy is, so it doesn't cover the crosshair.
+            if (drawStreak || Random.value < 0.4f)
+            {
+                DrawStreak(shooter, origin, dir, end);
+                Net.Streak(shooter, origin, dir, end);   // online: draw it on your friends' screens too
+            }
+        }
+
+        /// The quick line of water an instant toy draws.
+        public static void DrawStreak(Kid shooter, Vector3 origin, Vector3 dir, Vector3 end)
+        {
             Vector3 start = origin + dir * 0.5f;
             if (shooter != null && shooter.IsPlayer)
                 start += shooter.Eye.right * 0.18f - shooter.Eye.up * 0.15f;
-            if (drawStreak || Random.value < 0.4f) Streak.Make(start, end);
+            Streak.Make(start, end);
         }
 
         // ---- Arcing water and balloons -------------------------------------
@@ -139,7 +148,7 @@ namespace WaterWars
                 hitKids.Add(k);
                 float amount = Mathf.Lerp(soakCenter, soakEdge, d / radius);
                 k.TakeSoak(amount, shooter, center);
-                if (shooter != null && shooter.IsPlayer) Hud.ShowHitMarker(false, amount, chest, k.IsOut);
+                Hud.HitMarkerFor(shooter, false, amount, chest, k.IsOut);
             }
             // Hero gadgets caught in the burst.
             foreach (var t in Soakable.All.ToArray())
@@ -153,6 +162,7 @@ namespace WaterWars
         /// A burst of droplets (pure decoration).
         public static void Splash(Vector3 at, Color color, int drops, float power)
         {
+            Net.Splash(at, color, drops, power);   // online: splash on your friends' screens too
             for (int i = 0; i < drops; i++)
             {
                 var d = Shapes.Ball("Drop", at, Random.Range(0.06f, 0.12f), color, null);
@@ -174,11 +184,23 @@ namespace WaterWars
         public float SplashRadius; // > 0 means it's a balloon that bursts in an area
         public System.Action<Vector3> OnBurst;  // extra effects where it lands (hot sauce, stink bombs)
 
+        /// Online, on a computer that joined a game: this blob is only a picture of one the
+        /// host is flying for real. It flies the same way but never soaks anyone.
+        public bool PictureOnly;
+
         float traveled;
         float age;
 
+        void Start()
+        {
+            // Online: tell your friends' computers to draw this blob too. (Done here and not
+            // when it is launched, so its final color is known: hot sauce, stink bombs.)
+            if (!PictureOnly) Net.Glob(this);
+        }
+
         void Update()
         {
+            if (PictureOnly) { FlyAsPicture(); return; }
             float dt = Time.deltaTime;
             age += dt;
             Vector3 step = Velocity * dt;
@@ -200,6 +222,19 @@ namespace WaterWars
                 if (OnBurst != null) OnBurst(transform.position);
                 Destroy(gameObject);
             }
+        }
+
+        void FlyAsPicture()
+        {
+            float dt = Time.deltaTime;
+            age += dt;
+            Vector3 step = Velocity * dt;
+            Velocity += Vector3.down * Gravity * dt;
+            float len = step.magnitude;
+            bool hit = len > 0.0001f && WaterShots.Trace(transform.position, step / len, len, Shooter).Hit;
+            transform.position += step;
+            traveled += len;
+            if (hit || traveled > Range || age > 4f || transform.position.y < -5f) Destroy(gameObject);
         }
 
         void Burst(Vector3 at, HitZone zone, Soakable thing)

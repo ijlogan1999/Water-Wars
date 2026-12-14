@@ -162,6 +162,10 @@ namespace WaterWars
         static readonly Rect School = Rect.MinMaxRect(397.5f, 181.5f, 577.5f, 253.5f);
 
         static int lastMap = -1;
+        /// Which map was built last (0 = the first in NeighborhoodData.Maps).
+        public static int LastMap { get { return lastMap; } }
+        /// Online: a computer that joined a game sets this to build the same map as the host.
+        public static int ForceMap = -1;
         static Rect near;   // only scenery inside this rectangle gets built
 
         static Vector3 W(Vector2 p, float y = 0f) { return new Vector3(p.x, y, p.y); }
@@ -181,6 +185,7 @@ namespace WaterWars
                 for (int i = 0; i < maps.Length; i++) if (maps[i].HasFlag) flagMaps.Add(i);
                 if (flagMaps.Count > 0) pick = flagMaps[Random.Range(0, flagMaps.Count)];
             }
+            if (ForceMap >= 0 && ForceMap < maps.Length) pick = ForceMap;
             lastMap = pick;
             var def = maps[pick];
 

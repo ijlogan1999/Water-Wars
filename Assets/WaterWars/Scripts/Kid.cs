@@ -13,8 +13,13 @@
 //
 // WHO controls the kid is a separate script: PlayerController (your mouse and
 // keyboard) or BotBrain (the computer). Both just call the methods here, like
-// Move(), TryFire(), TryUseAbility() and TryUseUltimate(). Later, for online play, a third
-// controller will drive kids from the network in the same way.
+// Move(), TryFire(), TryUseAbility() and TryUseUltimate(). In an online game a friend's
+// kid is driven the same way by NetPlayerDriver (Net/NetGame.cs), from the keys
+// their computer sends.
+//
+// ONLINE: the host's computer runs the real game for all ten kids. A computer
+// that joined only shows what the host tells it: NetWrite (host) packs a kid's
+// state into a packet about 30 times a second and NetRead (joiner) unpacks it.
 // ---------------------------------------------------------------------------
 
 using System.Collections.Generic;
@@ -58,8 +63,12 @@ namespace WaterWars
 
         // ---- Who this is -------------------------------------------------
         public string DisplayName;
+        public string BotName;     // what this kid is called when a bot plays it
         public Team Team;
-        public bool IsPlayer;
+        public bool IsPlayer;      // the person at THIS computer
+        public int NetOwner = -1;  // online: which friend's computer plays this kid (-1 = nobody)
+        public bool IsHuman { get { return IsPlayer || NetOwner >= 0; } }
+        public HeroDef PickedHero; // chosen on the hero screen, before the match starts
         public HeroDef Hero;
         public HeroKit Kit;        // the code behind the hero (HeroKits.cs)
         public float MaxSoak { get { return Hero != null ? Hero.MaxSoak : Tuning.SoakedAt; } }
@@ -184,6 +193,7 @@ namespace WaterWars
 
             var kid = go.AddComponent<Kid>();
             kid.DisplayName = name;
+            kid.BotName = name;
             kid.Team = team;
             kid.IsPlayer = isPlayer;
             kid.Controller = cc;
@@ -229,14 +239,27 @@ namespace WaterWars
             toy.transform.localPosition = new Vector3(0.3f, 1.15f, 0.35f);
             kid.heldToy = toy.transform;
 
-            if (isPlayer)
-            {
-                // You don't need to see your own body from inside it, only its shadow.
-                foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-            }
+            if (isPlayer) kid.SetLocalView(true);
+            kid.bodyParts = new HashSet<Renderer>(model.GetComponentsInChildren<Renderer>(true));
 
             All.Add(kid);
             return kid;
+        }
+
+        HashSet<Renderer> bodyParts;
+        /// True for the shapes every kid is made of (not extras a hero adds, like Max the dog).
+        public bool IsBodyPart(Renderer r) { return bodyParts.Contains(r); }
+
+        /// Make this kid "you" (or stop being you). You don't need to see your own body
+        /// from inside it, only its shadow.
+        public void SetLocalView(bool local)
+        {
+            IsPlayer = local;
+            foreach (var r in Model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.transform.IsChildOf(BackSlot)) continue;   // the flag on your back looks after itself
+                r.shadowCastingMode = local ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            }
         }
 
         GameObject MakePart(PrimitiveType shape, string name, Vector3 localPos, Vector3 scale, Color color, HitZoneType zone)
@@ -263,6 +286,25 @@ namespace WaterWars
         // =====================================================================
         void Update()
         {
+            if (Net.IsClient) NetUpdate();   // joined a friend's game: just follow what the host says
+            else SimUpdate();
+
+            // Smoothly move the eye up/down when crouching.
+            var e = Eye.localPosition;
+            e.y = Mathf.MoveTowards(e.y, eyeHeight, Time.deltaTime * 6f);
+            Eye.localPosition = e;
+
+            if (heldToy != null)
+            {
+                var r = heldToy.GetComponent<Renderer>();
+                if (r != null) r.sharedMaterial = Shapes.Mat(Current.Def.ViewColor);
+                float len = Current.Def.ViewLength * 1.3f;
+                heldToy.localScale = new Vector3(0.1f + len * 0.1f, 0.12f + len * 0.12f, len);
+            }
+        }
+
+        void SimUpdate()
+        {
             if (Kit != null && Alive) Kit.Tick();
             if (reloadingToy != null && Time.time >= reloadDoneTime)
             {
@@ -282,18 +324,6 @@ namespace WaterWars
                     FireOneShot(toy.Def, AimDirection);
                     if (toy.Ammo <= 0 && burstLeft == 0) StartReload();
                 }
-            }
-            // Smoothly move the eye up/down when crouching.
-            var e = Eye.localPosition;
-            e.y = Mathf.MoveTowards(e.y, eyeHeight, Time.deltaTime * 6f);
-            Eye.localPosition = e;
-
-            if (heldToy != null)
-            {
-                var r = heldToy.GetComponent<Renderer>();
-                if (r != null) r.sharedMaterial = Shapes.Mat(Current.Def.ViewColor);
-                float len = Current.Def.ViewLength * 1.3f;
-                heldToy.localScale = new Vector3(0.1f + len * 0.1f, 0.12f + len * 0.12f, len);
             }
         }
 
@@ -473,7 +503,7 @@ namespace WaterWars
             hat.gameObject.SetActive(true);
             var r = hat.GetComponent<Renderer>();
             r.sharedMaterial = Shapes.Mat(hero.Color);
-            if (IsPlayer) r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            r.shadowCastingMode = IsPlayer ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
         }
 
         bool AbilitiesAllowed { get { return CanAct && Kit != null && !HeroWorld.AbilitiesBlockedAt(transform.position); } }
@@ -661,6 +691,155 @@ namespace WaterWars
             AbilityCharges = 0;
             Balloons = 0;
             UsingPrimary = false;
+        }
+
+        // =====================================================================
+        // Online play
+        // =====================================================================
+
+        /// The line under your hero's name on the HUD ("Max is out!"). On a computer
+        /// that joined a game, the host sends it.
+        public string NetStatus;
+        public string StatusLine { get { return Net.IsClient ? NetStatus : Kit != null ? Kit.Status : null; } }
+
+        /// True while a parent is watching this spot (the Over-Protective Parent): no abilities.
+        bool netAbilitiesBlocked;
+        public bool AbilitiesBlockedHere { get { return Net.IsClient ? netAbilitiesBlocked : HeroWorld.AbilitiesBlockedAt(transform.position); } }
+
+        /// HOST: pack everything another computer needs to draw this kid and its HUD.
+        public void NetWrite(NetWriter w)
+        {
+            w.Vec(transform.position);
+            w.Angle(transform.eulerAngles.y);
+            w.Angle(Eye.localEulerAngles.x);
+            int flags = (IsOut ? 1 : 0) | (Crouching ? 2 : 0) | (Zoomed ? 4 : 0) | (UsingPrimary ? 8 : 0) |
+                        (Reloading ? 16 : 0) | (Primary != null ? 32 : 0) | (Revealed ? 64 : 0) | (Slowed ? 128 : 0);
+            w.Byte(flags);
+            int flags2 = (Disoriented ? 1 : 0) | (Rattled ? 2 : 0) | (Laughing ? 4 : 0) |
+                         (HeroWorld.AbilitiesBlockedAt(transform.position) ? 8 : 0);
+            w.Byte(flags2);
+            w.UShort(Mathf.RoundToInt(Soak * 10f));
+            w.UShort(Mathf.RoundToInt(Towel * 10f));
+            w.UShort(Mathf.RoundToInt(Shield * 10f));
+            w.UShort(Mathf.RoundToInt(Sunscreen * 10f));
+            w.Byte(Money);
+            w.Byte(UltPoints);
+            w.Byte(AbilityCharges);
+            w.Byte(Balloons);
+            w.Byte(NetIds.ToyId(Sidearm.Def));
+            w.UShort(Sidearm.Ammo);
+            w.Byte(Primary != null ? NetIds.ToyId(Primary.Def) : 255);
+            w.UShort(Primary != null ? Primary.Ammo : 0);
+            w.Unit(ReloadProgress, 1f);
+            w.Unit(BlindLeft, 2f);
+            w.Unit(HorizontalSpeed, 25.5f);
+            w.Unit(Time.time - LastHitTime, 2.55f);
+            w.SByte(NetIds.HeroId(Hero));
+            w.SByte(NetIds.HeroId(PickedHero));
+            w.Byte(TeleportCount & 255);
+        }
+
+        // Where the host last said this kid is. We glide there over one packet's time.
+        Vector3 netPosition;
+        float netGlideSpeed, netYaw, netPitch;
+        bool netStarted;
+
+        /// JOINER: unpack what NetWrite packed. `mine` = this is the kid I am playing.
+        public void NetRead(NetReader r, bool mine)
+        {
+            Vector3 pos = r.Vec();
+            float yaw = r.Angle(), pitch = r.Angle();
+            int flags = r.Byte(), flags2 = r.Byte();
+            float soak = r.UShort() / 10f, towel = r.UShort() / 10f, shieldNow = r.UShort() / 10f, sunscreen = r.UShort() / 10f;
+            int money = r.Byte(), ult = r.Byte(), charges = r.Byte(), balloons = r.Byte();
+            int sideId = r.Byte(), sideAmmo = r.UShort(), primId = r.Byte(), primAmmo = r.UShort();
+            float reload = r.Unit(1f), blind = r.Unit(2f), speed = r.Unit(25.5f), sinceHit = r.Unit(2.55f);
+            int heroId = r.SByte(), pickedId = r.SByte(), teleports = r.Byte();
+            if (r.Bad) return;
+
+            bool isOut = (flags & 1) != 0, crouch = (flags & 2) != 0;
+
+            // ---- Hero ----------------------------------------------------------
+            var hero = NetIds.Hero(heroId);
+            if (hero != Hero && hero != null) SetHero(hero);
+            PickedHero = NetIds.Hero(pickedId);
+
+            // ---- Toys ----------------------------------------------------------
+            var sideDef = NetIds.Toy(sideId) ?? ToyDef.SquirtPistol;
+            if (Sidearm == null || Sidearm.Def != sideDef) Sidearm = new ToyState(sideDef);
+            var primDef = (flags & 32) != 0 ? NetIds.Toy(primId) : null;
+            if (primDef == null) Primary = null;
+            else if (Primary == null || Primary.Def != primDef) Primary = new ToyState(primDef);
+            bool usingPrimary = (flags & 8) != 0 && Primary != null;
+            int oldAmmo = usingPrimary == UsingPrimary ? Current.Ammo : -1;
+            UsingPrimary = usingPrimary;
+            Sidearm.Ammo = sideAmmo;
+            if (Primary != null) Primary.Ammo = primAmmo;
+            if (mine && oldAmmo > Current.Ammo && OnFired != null) OnFired();   // kick the toy in your hands
+            if ((flags & 16) != 0) { reloadingToy = Current; reloadDuration = 1f; reloadDoneTime = Time.time + (1f - reload); }
+            else reloadingToy = null;
+            if (!mine) Zoomed = (flags & 4) != 0;
+
+            // ---- Soak, money, effects -------------------------------------------
+            if (!Mathf.Approximately(soak, Soak)) { Soak = soak; RefreshWetLook(); }
+            Towel = towel;
+            shield = shieldNow; shieldUntil = shieldNow > 0f ? Time.time + 1f : 0f;
+            Sunscreen = sunscreen;
+            Money = money; UltPoints = ult; AbilityCharges = charges; Balloons = balloons;
+            revealUntil = (flags & 64) != 0 ? Time.time + 0.2f : 0f;
+            slowUntil = (flags & 128) != 0 ? Time.time + 0.2f : 0f;
+            disorientUntil = (flags2 & 1) != 0 ? Time.time + 0.2f : 0f;
+            rattleUntil = (flags2 & 2) != 0 ? Time.time + 0.2f : 0f;
+            laughUntil = (flags2 & 4) != 0 ? Time.time + 0.2f : 0f;
+            netAbilitiesBlocked = (flags2 & 8) != 0;
+            blindUntil = blind > 0.01f ? Time.time + blind : 0f;
+            HorizontalSpeed = speed;
+            if (sinceHit < 2.5f) LastHitTime = Mathf.Max(LastHitTime, Time.time - sinceHit);
+
+            // ---- Body: sitting on the curb, crouching ---------------------------------
+            bool outChanged = isOut != IsOut || !netStarted;
+            if (outChanged)
+            {
+                IsOut = isOut;
+                foreach (var z in zones) z.GetComponent<Collider>().enabled = !isOut;
+            }
+            if (crouch != Crouching || outChanged)
+            {
+                Crouching = crouch;
+                float h = crouch ? Tuning.CrouchHeight : Tuning.StandHeight;
+                Controller.height = h;
+                Controller.center = new Vector3(0f, h * 0.5f, 0f);
+                eyeHeight = h - 0.2f;
+                Model.localScale = isOut ? new Vector3(1f, 0.6f, 1f) : new Vector3(1f, h / Tuning.StandHeight, 1f);
+            }
+
+            // ---- Where it is --------------------------------------------------------
+            bool teleported = teleports != TeleportCount || outChanged;
+            TeleportCount = teleports;
+            if (Controller.enabled) Controller.enabled = false;   // the host does the walking and bumping
+            netPosition = pos;
+            netYaw = yaw;
+            netPitch = pitch;
+            if (teleported || (pos - transform.position).sqrMagnitude > 36f)
+            {
+                transform.position = pos;
+                SetLook(yaw, pitch);
+                netGlideSpeed = 0f;
+            }
+            else netGlideSpeed = Vector3.Distance(transform.position, pos) * NetGame.SendRate;
+            netStarted = true;
+        }
+
+        /// JOINER, every frame: glide to where the host says this kid is.
+        void NetUpdate()
+        {
+            if (!netStarted) return;
+            transform.position = Vector3.MoveTowards(transform.position, netPosition, Mathf.Max(netGlideSpeed, 1f) * Time.deltaTime);
+            if (IsPlayer) return;   // your own view turns with your mouse right away (PlayerController)
+            float t = 1f - Mathf.Exp(-18f * Time.deltaTime);
+            float yaw = Mathf.LerpAngle(transform.eulerAngles.y, netYaw, t);
+            float pitch = Mathf.LerpAngle(Eye.localEulerAngles.x, netPitch, t);
+            SetLook(yaw, pitch);
         }
     }
 }

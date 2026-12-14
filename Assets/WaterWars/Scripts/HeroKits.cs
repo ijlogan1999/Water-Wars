@@ -41,7 +41,7 @@ namespace WaterWars
             {
                 overheatedUntil = Time.time + 1.5f;
                 heat = 0f;
-                if (Kid.IsPlayer) Hud.Toast("Battery overheated!");
+                Hud.ToastFor(Kid, "Battery overheated!");
             }
         }
 
@@ -58,7 +58,7 @@ namespace WaterWars
             var soak = butler.AddComponent<Soakable>();
             soak.Team = Kid.Team; soak.Health = 40f;
             var me = Kid;
-            soak.OnSoakedOut = () => { if (me.IsPlayer) Hud.Toast("Your butler got soaked!"); };
+            soak.OnSoakedOut = () => { Hud.ToastFor(me, "Your butler got soaked!"); };
             var walker = butler.AddComponent<Walker>();
             walker.Speed = 6f;
             walker.Target = () => me.transform.position;
@@ -228,7 +228,7 @@ namespace WaterWars
         public override bool KeepInWhenSoaked()
         {
             if (!InTantrum) return false;
-            if (!raging && Kid.IsPlayer) Hud.Toast("TANTRUM! Keep running!");
+            if (!raging) Hud.ToastFor(Kid, "TANTRUM! Keep running!");
             raging = true;
             return true;
         }
@@ -375,7 +375,7 @@ namespace WaterWars
             if (mate.Primary != null) mate.Primary.Ammo = mate.Primary.Def.TankShots;
             mate.Sidearm.Ammo = mate.Sidearm.Def.TankShots;
             WaterShots.Splash(Chest(mate), WaterShots.WaterColor, 8, 1.5f);
-            if (Kid.IsPlayer) Hud.Toast("Refilled " + mate.DisplayName);
+            Hud.ToastFor(Kid, "Refilled " + mate.DisplayName);
             refillReadyAt = Time.time + 1f;
             return true;
         }
@@ -383,7 +383,9 @@ namespace WaterWars
         public override void Tick()
         {
             if (Time.time >= trackingUntil) return;
-            bool show = RoundManager.Instance != null && RoundManager.Instance.Player.Team == Kid.Team;
+            // Only the Scout's own crew sees the footprints. Online, friends on his crew see them too.
+            bool mine = RoundManager.Instance != null && RoundManager.Instance.Player.Team == Kid.Team;
+            bool show = mine || Net.IsHost;
             if (show && Time.time >= nextPrint)
             {
                 nextPrint = Time.time + 0.35f;
@@ -391,6 +393,8 @@ namespace WaterWars
                 {
                     if (e.HorizontalSpeed < 0.5f) continue;
                     var print = Shapes.Box("Footprint", e.transform.position + Vector3.up * 0.03f, new Vector3(0.25f, 0.02f, 0.4f), new Color(1f, 0.55f, 0.1f), HeroWorld.Root, false);
+                    print.AddComponent<TeamOnly>().Team = Kid.Team;
+                    print.GetComponent<Renderer>().enabled = mine;
                     print.transform.rotation = e.transform.rotation;
                     Object.Destroy(print, 4f);
                 }
@@ -467,7 +471,7 @@ namespace WaterWars
             var next = def == HeroToys.NozzleJet ? HeroToys.NozzleMist : HeroToys.NozzleJet;
             int ammo = Kid.Sidearm.Ammo;
             Kid.Sidearm = new ToyState(next) { Ammo = ammo };
-            if (Kid.IsPlayer) Hud.Toast(next == HeroToys.NozzleMist ? "Nozzle: MIST" : "Nozzle: JET");
+            Hud.ToastFor(Kid, next == HeroToys.NozzleMist ? "Nozzle: MIST" : "Nozzle: JET");
             return true;
         }
 
@@ -619,7 +623,7 @@ namespace WaterWars
             var who = AllyNearCrosshair(aim, 6f, 25f) ?? Kid;
             who.Sunscreen = 40f;
             WaterShots.Splash(Chest(who), new Color(1f, 0.95f, 0.8f), 10, 1.5f);
-            if (Kid.IsPlayer) Hud.Toast(who == Kid ? "Sunscreen on you" : "Sunscreen on " + who.DisplayName);
+            Hud.ToastFor(Kid, who == Kid ? "Sunscreen on you" : "Sunscreen on " + who.DisplayName);
             return true;
         }
 
@@ -652,10 +656,10 @@ namespace WaterWars
         public override bool UseAbility(Vector3 aim)
         {
             var e = EnemyNearCrosshair(aim, 80f, 60f, false);
-            if (e == null) { if (Kid.IsPlayer) Hud.Toast("Nobody to call that way"); return false; }
+            if (e == null) { Hud.ToastFor(Kid, "Nobody to call that way"); return false; }
             e.Reveal(3f);
             HeroWorld.Play(HeroWorld.Sound.Ring, e.transform.position);
-            if (Kid.IsPlayer) Hud.Toast("Ring ring! " + e.DisplayName + " revealed");
+            Hud.ToastFor(Kid, "Ring ring! " + e.DisplayName + " revealed");
             return true;
         }
 
@@ -716,7 +720,7 @@ namespace WaterWars
             {
                 victim.Reveal(4f);
                 HeroWorld.Play(HeroWorld.Sound.Fart, victim.transform.position, 1f);
-                if (RoundManager.Instance.Player.Team == trap.Team) Hud.Toast("Whoopee! " + victim.DisplayName + " stepped on a cushion");
+                Hud.ToastTeam(trap.Team, "Whoopee! " + victim.DisplayName + " stepped on a cushion");
             };
             cushions.Add(go);
             return true;
@@ -767,7 +771,7 @@ namespace WaterWars
                 victim.Disorient(0.6f);
                 HeroWorld.Play(HeroWorld.Sound.Swoosh, victim.transform.position);
             };
-            if (Kid.IsPlayer) Hud.Toast("Banana peel down");
+            Hud.ToastFor(Kid, "Banana peel down");
             return true;
         }
 
@@ -825,7 +829,7 @@ namespace WaterWars
             // Swap the homemade gun for this round's version (if he's still carrying one).
             if (System.Array.IndexOf(HeroToys.Homemade, Kid.Sidearm.Def) >= 0 && Kid.Sidearm.Def != Sidearm)
                 Kid.Sidearm = new ToyState(Sidearm);
-            if (survived && level > 0 && Kid.IsPlayer) Hud.Toast("Homemade gun upgraded to Mk " + (level + 1) + "!");
+            if (survived && level > 0) Hud.ToastFor(Kid, "Homemade gun upgraded to Mk " + (level + 1) + "!");
         }
 
         // Stink Bomb: lob it, and a cloud blooms where it lands.
@@ -942,7 +946,7 @@ namespace WaterWars
             Vector3 spot = AimSpot(aim, 30f, out var hit, out bool any);
             if (!any || Mathf.Abs(hit.normal.y) > 0.5f)
             {
-                if (Kid.IsPlayer) Hud.Toast("Aim at a window or a wall");
+                Hud.ToastFor(Kid, "Aim at a window or a wall");
                 return false;
             }
             if (jenny != null) Object.Destroy(jenny);
@@ -960,7 +964,7 @@ namespace WaterWars
             var soak = jenny.AddComponent<Soakable>();
             soak.Team = Kid.Team; soak.Health = 40f;
             var me = Kid;
-            soak.OnSoakedOut = () => { if (me.IsPlayer) Hud.Toast("Jenny got soaked and ducked inside!"); };
+            soak.OnSoakedOut = () => { Hud.ToastFor(me, "Jenny got soaked and ducked inside!"); };
             var lookout = jenny.AddComponent<Lookout>();
             lookout.Team = Kid.Team;
             jennyGround = hit.point + n * 1.2f;
@@ -974,7 +978,7 @@ namespace WaterWars
         public override bool HeroAction(Vector3 aim)
         {
             if (switchUsed || jenny == null) return false;
-            if (!NavGraph.SpotIsFree(jennyGround)) { if (Kid.IsPlayer) Hud.Toast("No room down there"); return false; }
+            if (!NavGraph.SpotIsFree(jennyGround)) { Hud.ToastFor(Kid, "No room down there"); return false; }
             switchUsed = true;
             Kid.Teleport(jennyGround, Kid.transform.eulerAngles.y);
             HeroWorld.Play(HeroWorld.Sound.Swoosh, jennyGround);
@@ -993,13 +997,13 @@ namespace WaterWars
                 float d = Vector3.Distance(from, Chest(e));
                 if (d < bestD && Clear(from, Chest(e))) { best = e; bestD = d; }
             }
-            if (best == null) { if (Kid.IsPlayer) Hud.Toast("No enemy close enough for the bucket"); return false; }
+            if (best == null) { Hud.ToastFor(Kid, "No enemy close enough for the bucket"); return false; }
             Vector3 top = Chest(best) + Vector3.up * 2.5f;
             var bucket = Shapes.Box("Water Bucket", top, new Vector3(0.6f, 0.6f, 0.6f), new Color(0.3f, 0.5f, 0.9f), HeroWorld.Root, false);
             Object.Destroy(bucket, 0.8f);
             WaterShots.Splash(top, WaterShots.WaterColor, 30, 3f);
             best.TakeSoak(80f, Kid, from);
-            if (Kid.IsPlayer) Hud.ShowHitMarker(true, 80f, Chest(best), best.IsOut);
+            Hud.HitMarkerFor(Kid, true, 80f, Chest(best), best.IsOut);
             return true;
         }
 
