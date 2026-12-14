@@ -650,7 +650,7 @@ namespace WaterWars
                 var m = wetRenderers[i].sharedMaterial;
                 m.color = Color.Lerp(dryColors[i], soaked, wet * 0.75f);
                 // Wet clothes shine.
-                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", Mathf.Lerp(0.15f, 0.8f, wet));
+                Shapes.SetShine(m, Mathf.Lerp(0.15f, 0.8f, wet));
             }
         }
 

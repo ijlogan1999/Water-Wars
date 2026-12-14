@@ -40,15 +40,65 @@ namespace WaterWars
             if (cache.TryGetValue(color, out m) && m != null) return m;
             if (baseMaterial == null)
             {
-                var temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                baseMaterial = temp.GetComponent<Renderer>().sharedMaterial;
-                Object.DestroyImmediate(temp);
+                // A built game (.exe) only contains materials that are saved in the project,
+                // so we use the ones in Assets/WaterWars/Resources (made automatically by
+                // Editor/BuildMaterials.cs). Without them a built game draws everything pink.
+                baseMaterial = Resources.Load<Material>(SolidName);
+                if (baseMaterial == null) baseMaterial = DefaultMaterial();
             }
             m = new Material(baseMaterial);
             m.color = color;
-            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.15f);
+            SetShine(m, 0.15f);
             cache[color] = m;
             return m;
+        }
+
+        // Names of the saved materials in Assets/WaterWars/Resources.
+        public const string SolidName = "WWSolid", WaterName = "WWWater", LineName = "WWLine";
+
+        /// The material Unity gives every new cube.
+        public static Material DefaultMaterial()
+        {
+            var temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var mat = temp.GetComponent<Renderer>().sharedMaterial;
+            Object.DestroyImmediate(temp);
+            return mat;
+        }
+
+        /// How shiny a material is: 0 = chalk, 1 = mirror.
+        public static void SetShine(Material m, float shine)
+        {
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", shine);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", shine);
+        }
+
+        /// Switch a material to its see-through ("Transparent") setting.
+        public static void MakeSeeThrough(Material m)
+        {
+            if (m.HasProperty("_Mode") && m.HasProperty("_SrcBlend") && m.HasProperty("_ZWrite"))
+            {
+                // Unity's Standard material.
+                m.SetFloat("_Mode", 3f);
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.DisableKeyword("_ALPHABLEND_ON");
+                m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+                m.renderQueue = 3000;
+            }
+            else if (m.HasProperty("_Surface") && m.HasProperty("_SrcBlend") && m.HasProperty("_ZWrite"))
+            {
+                // The "Lit" material of Unity's newer Universal Render Pipeline.
+                m.SetFloat("_Surface", 1f);
+                m.SetFloat("_Blend", 0f);
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.renderQueue = 3000;
+            }
         }
 
         /// A unique (not shared) material, for things whose color changes, like kids getting wetter.
@@ -125,21 +175,16 @@ namespace WaterWars
         {
             Material m;
             if (waterCache.TryGetValue(color, out m) && m != null) return m;
-            m = new Material(Mat(new Color(color.r, color.g, color.b, 1f)));
-            m.color = color;
-            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.9f);
-            if (m.HasProperty("_Mode") && m.HasProperty("_SrcBlend") && m.HasProperty("_ZWrite"))
+            var saved = Resources.Load<Material>(WaterName);   // already see-through (see Mat above)
+            if (saved != null) m = new Material(saved);
+            else
             {
-                // Unity's standard material, switched to its "Transparent" setting.
-                m.SetFloat("_Mode", 3f);
-                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                m.SetInt("_ZWrite", 0);
-                m.DisableKeyword("_ALPHATEST_ON");
-                m.DisableKeyword("_ALPHABLEND_ON");
-                m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
-                m.renderQueue = 3000;
+                m = new Material(Mat(new Color(color.r, color.g, color.b, 1f)));
+                MakeSeeThrough(m);
             }
+            m.color = color;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            SetShine(m, 0.9f);
             waterCache[color] = m;
             return m;
         }
@@ -148,7 +193,8 @@ namespace WaterWars
         public static Material LineMat()
         {
             if (lineMaterial != null) return lineMaterial;
-            var shader = Shader.Find("Sprites/Default");
+            var saved = Resources.Load<Material>(LineName);
+            var shader = saved != null ? saved.shader : Shader.Find("Sprites/Default");
             lineMaterial = shader != null ? new Material(shader) : new Material(Mat(Color.white));
             return lineMaterial;
         }
