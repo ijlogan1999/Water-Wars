@@ -105,6 +105,81 @@ namespace WaterWars
             return go;
         }
 
+        // ---- Water looks ---------------------------------------------------
+        static Mesh ballMesh, discMesh;
+        static readonly Dictionary<Color, Material> waterCache = new Dictionary<Color, Material>();
+        static Material lineMaterial;
+
+        static Mesh PrimitiveMesh(PrimitiveType type)
+        {
+            var temp = GameObject.CreatePrimitive(type);
+            var mesh = temp.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(temp);
+            return mesh;
+        }
+
+        /// A shiny, see-through material for water. The color's last number (alpha) is how
+        /// see-through it is: 1 = solid, 0 = invisible. If this Unity setup can't do
+        /// see-through, the water is simply drawn solid instead.
+        public static Material WaterMat(Color color)
+        {
+            Material m;
+            if (waterCache.TryGetValue(color, out m) && m != null) return m;
+            m = new Material(Mat(new Color(color.r, color.g, color.b, 1f)));
+            m.color = color;
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.9f);
+            if (m.HasProperty("_Mode") && m.HasProperty("_SrcBlend") && m.HasProperty("_ZWrite"))
+            {
+                // Unity's standard material, switched to its "Transparent" setting.
+                m.SetFloat("_Mode", 3f);
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.DisableKeyword("_ALPHABLEND_ON");
+                m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+                m.renderQueue = 3000;
+            }
+            waterCache[color] = m;
+            return m;
+        }
+
+        /// The material for drawn lines of water (streams). It can fade along its length.
+        public static Material LineMat()
+        {
+            if (lineMaterial != null) return lineMaterial;
+            var shader = Shader.Find("Sprites/Default");
+            lineMaterial = shader != null ? new Material(shader) : new Material(Mat(Color.white));
+            return lineMaterial;
+        }
+
+        /// A ball with no collider, made the cheap way (for lots of little drops).
+        public static GameObject Blob(string name, Vector3 center, float diameter, Material material)
+        {
+            if (ballMesh == null) ballMesh = PrimitiveMesh(PrimitiveType.Sphere);
+            return Decoration(name, ballMesh, center, Vector3.one * diameter, material);
+        }
+
+        /// A flat round patch with no collider (wet spots).
+        public static GameObject Disc(string name, Vector3 center, Material material)
+        {
+            if (discMesh == null) discMesh = PrimitiveMesh(PrimitiveType.Cylinder);
+            return Decoration(name, discMesh, center, Vector3.one, material);
+        }
+
+        static GameObject Decoration(string name, Mesh mesh, Vector3 center, Vector3 scale, Material material)
+        {
+            var go = new GameObject(name);
+            go.transform.position = center;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return go;
+        }
+
         /// Destroys an object's collider right away (used for purely visual pieces).
         public static void RemoveCollider(GameObject go)
         {

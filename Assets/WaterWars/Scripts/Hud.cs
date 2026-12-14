@@ -26,7 +26,7 @@ namespace WaterWars
         static readonly System.Collections.Generic.List<Popup> popups = new System.Collections.Generic.List<Popup>();
 
         static AudioSource sfx;
-        static AudioClip hitClip, soakedClip;
+        static AudioClip hitClip, soakedClip, squirtClip;
 
         /// Water calls this when YOU hit someone: an X on the crosshair, a "plip"
         /// sound, and a number showing how much soak you added.
@@ -61,6 +61,7 @@ namespace WaterWars
             sfx.spatialBlend = 0f;
             hitClip = MakeTone("Hit", 0.09f, 1400f, 700f);
             soakedClip = MakeTone("Soaked", 0.3f, 600f, 1200f);
+            squirtClip = MakeTone("Squirt", 0.07f, 2200f, 900f, 0.85f);   // a short hiss of water
         }
 
         /// Make a little sound in code: a tone sliding from one pitch to another.
@@ -133,6 +134,7 @@ namespace WaterWars
             DrawWorldMarkers(rm, pc);
             DrawPopups(pc != null ? pc.Cam : null);
             DrawWetOverlay(player);
+            DrawScreenDrops(player);
             DrawBlind(player);
             DrawTopBar(rm);
             DrawFeed(rm);
@@ -163,6 +165,76 @@ namespace WaterWars
             if (pc != null && pc.BuyMenuOpen) DrawBuyMenu(rm, player);
             if (pc != null && pc.CursorFree) DrawPauseMenu(pc);
             if (rm.Phase == Phase.MatchOver) DrawMatchOver();
+        }
+
+        /// The little hiss your own toy makes each time water leaves it.
+        public static void PlaySquirt(float volume)
+        {
+            if (sfx == null || squirtClip == null) return;
+            sfx.PlayOneShot(squirtClip, volume);
+        }
+
+        // ---- Water drops on your screen when you get splashed -----------------
+        struct ScreenDrop { public float X, Y, Size, Born, Life, Slide; }
+        readonly System.Collections.Generic.List<ScreenDrop> screenDrops = new System.Collections.Generic.List<ScreenDrop>();
+        float screenDropsSeenHit = -99f;
+        static Texture2D dropTexture;
+
+        void DrawScreenDrops(Kid k)
+        {
+            if (!Tuning.ScreenDroplets) return;
+            if (k.LastHitTime > screenDropsSeenHit + 0.05f)
+            {
+                // Just got hit: a few new drops land on the "lens".
+                bool first = screenDropsSeenHit < 0f;
+                screenDropsSeenHit = k.LastHitTime;
+                if (!first || Time.time - k.LastHitTime < 0.5f)
+                    for (int i = 0; i < 3 && screenDrops.Count < 28; i++)
+                        screenDrops.Add(new ScreenDrop
+                        {
+                            X = Random.value, Y = Random.Range(0.02f, 0.85f), Size = Random.Range(18f, 54f),
+                            Born = Time.time, Life = Random.Range(1.2f, 2.6f), Slide = Random.Range(0.02f, 0.09f),
+                        });
+            }
+            if (!k.Alive) { screenDrops.Clear(); return; }
+            if (screenDrops.Count == 0) return;
+            if (dropTexture == null) dropTexture = MakeDropTexture();
+            var old = GUI.color;
+            for (int i = screenDrops.Count - 1; i >= 0; i--)
+            {
+                var d = screenDrops[i];
+                float t = (Time.time - d.Born) / d.Life;
+                if (t >= 1f) { screenDrops.RemoveAt(i); continue; }
+                // Keep clear of the middle of the screen so drops never cover your crosshair.
+                if (Mathf.Abs(d.X - 0.5f) < 0.12f && Mathf.Abs(d.Y - 0.5f) < 0.2f) { screenDrops.RemoveAt(i); continue; }
+                float size = d.Size * s;
+                float y = (d.Y + d.Slide * t * t) * Screen.height;   // they slowly run down
+                GUI.color = new Color(0.75f, 0.9f, 1f, 0.55f * (1f - t * t));
+                GUI.DrawTexture(new Rect(d.X * Screen.width - size * 0.5f, y - size * 0.5f, size, size * 1.25f), dropTexture);
+            }
+            GUI.color = old;
+        }
+
+        /// A soft round drop, drawn in code: see-through in the middle, brighter at the rim.
+        static Texture2D MakeDropTexture()
+        {
+            const int n = 48;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = r >= 1f ? 0f : Mathf.Lerp(0.25f, 1f, r * r) * Mathf.Clamp01((1f - r) * 6f);
+                    // A little highlight up and to the left.
+                    float shine = Mathf.Clamp01(1f - Mathf.Sqrt((dx + 0.35f) * (dx + 0.35f) + (dy - 0.35f) * (dy - 0.35f)) * 3f);
+                    px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(a + shine * 0.6f));
+                }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
         }
 
         // ---- Small drawing helpers ------------------------------------------
@@ -646,7 +718,7 @@ namespace WaterWars
             if (hoveredToy != null)
             {
                 var t = hoveredToy;
-                string kind = t.Arcing ? "arcing water" : "instant hit";
+                string kind = !t.Flies ? "instant hit" : t.FlightSpeed >= 60f ? "fast, flat water" : t.FlightSpeed >= 30f ? "arcing water" : "short lob";
                 if (t.Pellets > 1) kind += ", " + t.Pellets + " drops per shot";
                 if (t.Burst > 1) kind += ", " + t.Burst + "-shot burst";
                 if (t.ZoomFov > 0f) kind += ", right-click scope";

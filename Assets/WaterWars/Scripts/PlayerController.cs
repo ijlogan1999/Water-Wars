@@ -69,7 +69,13 @@ namespace WaterWars
             viewToy = new GameObject("View Toy").transform;
             viewToy.SetParent(camGo.transform, false);
 
-            onFired = () => kick = 1f;
+            onFired = () =>
+            {
+                kick = 1f;
+                // Fast toys hiss quietly (they fire a lot), slow ones a bit louder.
+                var toy = kid.Current != null ? kid.Current.Def : null;
+                if (toy != null) Hud.PlaySquirt(toy.ShotsPerSecond > 5f ? 0.12f : 0.3f);
+            };
             kid.OnFired += onFired;
             yaw = transform.eulerAngles.y;
         }

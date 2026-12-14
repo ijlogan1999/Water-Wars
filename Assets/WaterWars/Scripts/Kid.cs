@@ -289,6 +289,8 @@ namespace WaterWars
             if (Net.IsClient) NetUpdate();   // joined a friend's game: just follow what the host says
             else SimUpdate();
 
+            Drip();
+
             // Smoothly move the eye up/down when crouching.
             var e = Eye.localPosition;
             e.y = Mathf.MoveTowards(e.y, eyeHeight, Time.deltaTime * 6f);
@@ -470,9 +472,8 @@ namespace WaterWars
             for (int i = 0; i < def.Pellets; i++)
             {
                 Vector3 dir = def.Pellets > 1 ? WaterShots.Wobble(center, spread) : center;
-                if (def.Arcing)
-                    WaterShots.LaunchGlob(this, Eye.position + dir * 0.6f - Vector3.up * 0.08f, dir * def.WaterSpeed,
-                        def.WaterGravity, def.SoakPerHit, def.Range, def.FalloffStart, 0f, def.Pellets > 1 ? 0.1f : 0.14f);
+                if (def.Flies)
+                    WaterShots.LaunchToyShot(this, Eye.position, dir, def);
                 else
                     WaterShots.Instant(this, Eye.position, dir, def, i == 0);
             }
@@ -623,13 +624,34 @@ namespace WaterWars
             RefreshWetLook();
         }
 
+        /// Wet kids drip, more the wetter they are and right after being splashed. The drips
+        /// leave little wet dots on the ground, so a soaked kid leaves a trail for a while.
+        float nextDrip;
+        void Drip()
+        {
+            if (Soak < 5f || Tuning.DripsPerSecondSoaked <= 0f || Time.time < nextDrip) return;
+            float rate = Tuning.DripsPerSecondSoaked * (Soak / MaxSoak);
+            if (Time.time - LastHitTime < 1f) rate *= 2f;
+            if (IsOut) rate = 1.5f;   // sitting on the curb, still dripping a bit
+            nextDrip = Time.time + Random.Range(0.6f, 1.4f) / Mathf.Max(0.2f, rate);
+            Vector2 side = Random.insideUnitCircle.normalized * 0.28f;
+            // (Your own drips start low, so they don't fall past your eyes.)
+            float height = IsPlayer ? Random.Range(0.3f, 0.8f) : Random.Range(0.5f, 1.4f) * (IsOut ? 0.5f : 1f);
+            WaterShots.Drip(transform.position + new Vector3(side.x, height, side.y));
+        }
+
         void RefreshWetLook()
         {
             // Clothes get darker and bluer as they soak up water, so everyone can see who's nearly out.
             float wet = Soak / MaxSoak;
             Color soaked = new Color(0.12f, 0.2f, 0.45f);
             for (int i = 0; i < wetRenderers.Length; i++)
-                wetRenderers[i].sharedMaterial.color = Color.Lerp(dryColors[i], soaked, wet * 0.75f);
+            {
+                var m = wetRenderers[i].sharedMaterial;
+                m.color = Color.Lerp(dryColors[i], soaked, wet * 0.75f);
+                // Wet clothes shine.
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", Mathf.Lerp(0.15f, 0.8f, wet));
+            }
         }
 
         /// Soaked: out for the round. Walk off and sit on the curb.

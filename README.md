@@ -7,7 +7,8 @@ sit on the curb.
 This repo is the Unity project. Right now it holds the **first
 prototype**: a grey-box map, first-person movement, water toys, the Soak
 meter, towels, the allowance buy phase, and two round loops against bots:
-**Flag Rush** (the main mode, on Juniper Green) and the older Big Splash.
+**Big Splash** (plant and disarm, the mode we are testing gunplay in) and
+Flag Rush (on Juniper Green).
 
 You can also **play online with friends**: one person hosts, friends join and
 take over bots. See [ONLINE.md](ONLINE.md) for how to test it and how to add
@@ -114,7 +115,8 @@ screen.
   Twins 7, Utility 8.
 * **Water balloons** [F]: $2 each, burst and soak everyone within 3.5 m. Most
   heroes carry one, the Boy Scout two.
-* **Flag Rush** (the main mode; `Tuning.Mode`, map 7 Juniper Green): the flag
+* **Flag Rush** (to play it, set `Mode = GameMode.FlagRush` and `MapChoice = 7`
+  in `Tuning.cs`; map 7 is Juniper Green): the flag
   starts on a stand in the middle. Hold E next to it for 6 s to grab it (an
   enemy splash starts you over). Your crew attacks for the rest of the round
   and gets 1 point. Carry it to the other crew's zone (tinted their color)
@@ -125,7 +127,13 @@ screen.
   if you lived through the round you keep your gear, if you got soaked you
   start the next round with just your sidearm. For now the flag looks like a
   plain yellow flag on a pole (it can be rethemed later).
-* **Big Splash** (the other six maps): 30 s allowance phase, 1:40 rounds, 4 s plant, 40 s fuse,
+* **Real water:** every toy shoots water that flies through the air and drops
+  on the way, with a stream behind it. Pressure toys are fast and nearly flat;
+  cans and buckets lob. Water splashes off what it hits, leaves wet patches
+  that dry (puddles if you hose one spot), runs down walls, and wet kids shine
+  and drip. All the numbers are under "Real water" in `Tuning.cs`; set
+  `AllWaterFlies = false` there to get the old instant shots back.
+* **Big Splash** (the main mode right now, on the other six maps): 30 s allowance phase, 1:40 rounds, 4 s plant, 40 s fuse,
   7 s disarm with a 3.5 s checkpoint, "Streetlights" when time runs out,
   first to 7, sides swap after round 6, sudden death at 6-6.
 * **Allowance:** start $8, win $30, loss $19 (+$5 per loss in a row, up to
@@ -172,7 +180,7 @@ plain-English note about what it does.
 | `Kid.cs` | Anyone playing: body, Soak meter, towel, money, toys, moving and shooting, hero ability and ultimate, status effects (blinded, dizzy, rattled, slowed, revealed). |
 | `PlayerController.cs` | Turns your mouse and keyboard into actions, and runs your camera. |
 | `BotBrain.cs` | The computer players. |
-| `WaterShots.cs` | What happens when water leaves a toy: instant hits, arcing water, balloons, splashes. |
+| `WaterShots.cs` | What happens when water leaves a toy: flying water and its streams, balloons, splashes, wet patches. |
 | `BigOne.cs` | The Big One water balloon: carried, dropped, planted, disarmed, burst. |
 | `RoundManager.cs` | The referee: phases, win conditions, score, allowance, the buy menu rules. |
 | `Hud.cs` | Everything drawn on screen. |

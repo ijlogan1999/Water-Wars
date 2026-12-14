@@ -13,11 +13,34 @@ namespace WaterWars
     public static class Tuning
     {
         // ---- Game mode -----------------------------------------------------
-        // FlagRush (the main mode): a flag starts in the middle of the map. Whichever crew
-        // grabs it attacks for the rest of the round and carries it to the other crew's zone.
-        // It needs a Flag Rush map (one with a flag spot, like Juniper Green). On any other
-        // map the game plays BigSplash, the old plant-and-disarm mode.
-        public const GameMode Mode = GameMode.FlagRush;
+        // BigSplash (the original mode, and the one we are testing gunplay in): attackers
+        // plant the Big One on a site, defenders disarm it. First to 7 rounds.
+        // FlagRush: a flag starts in the middle of the map. Whichever crew grabs it attacks
+        // for the rest of the round and carries it to the other crew's zone. It needs a
+        // Flag Rush map (set MapChoice to 7, Juniper Green).
+        // To switch, change the word after "GameMode." below.
+        public const GameMode Mode = GameMode.BigSplash;
+
+        // ---- Real water ----------------------------------------------------
+        // true  = every toy shoots real water that flies through the air: it takes a moment
+        //         to arrive and it drops on the way, so far shots need a little aiming high.
+        //         High-pressure toys are fast and nearly flat; cans and buckets lob.
+        // false = the old way: some toys hit the instant you click, like a laser.
+        public const bool AllWaterFlies = true;
+        // For the toys that used to hit instantly: how fast their water flies (meters per
+        // second) = PressureSpeedBase + the toy's Range x PressureSpeedPerRange. So a
+        // Squirt Pistol is about 95 m/s and a Pressure Cannon about 150. Lower = floatier.
+        public const float PressureSpeedBase = 60f;
+        public const float PressureSpeedPerRange = 0.75f;
+        public const float PressureGravity = 4f;      // how fast that water drops (9.8 is real life)
+        // How things look. None of these change who gets wet.
+        public const float StreamLengthMeters = 14f;  // longest unbroken jet a hold-to-fire toy draws
+        public const float SquirtLengthMeters = 3.5f; // length of one squirt from a click-per-shot toy
+        public const float WetSpotSeconds = 14f;      // how long a wet patch takes to dry
+        public const float WetSpotMaxSize = 1.8f;     // biggest puddle from hosing one spot (meters across)
+        public const int MaxWetSpots = 140;           // oldest patches dry early past this (keeps the game fast)
+        public const float DripsPerSecondSoaked = 9f; // drips off a kid who is nearly Soaked
+        public const bool ScreenDroplets = true;      // drops run down your screen when you get hit
 
         // ---- Flag Rush -----------------------------------------------------
         public const int PointsToWin = 11;          // 1 point for winning a round, 1 for grabbing the flag. First to 11.
@@ -39,8 +62,8 @@ namespace WaterWars
         // Every match picks one of the Maple Park maps (see NeighborhoodData.Maps):
         //   1 Park Run, 2 Willow Court, 3 Schoolyard, 4 Creekside,
         //   5 Pine St Backyards, 6 Hickory Corner, 7 Juniper Green (the Flag Rush map).
-        // 0 = a random one each match (in Flag Rush, a random Flag Rush map). Set a number to always play that map.
-        public const int MapChoice = 7;   // Juniper Green: the first Flag Rush map
+        // 0 = a random one each match (a Flag Rush map in Flag Rush, one of the six others in Big Splash). Set a number to always play that map.
+        public const int MapChoice = 0;   // 0 = a random Big Splash map. Use 7 with Mode = FlagRush.
         // Set this to true to switch to a different map every ROUND instead.
         public const bool NewMapEachRound = false;
 

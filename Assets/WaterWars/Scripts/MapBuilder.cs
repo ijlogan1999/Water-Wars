@@ -185,6 +185,13 @@ namespace WaterWars
                 for (int i = 0; i < maps.Length; i++) if (maps[i].HasFlag) flagMaps.Add(i);
                 if (flagMaps.Count > 0) pick = flagMaps[Random.Range(0, flagMaps.Count)];
             }
+            if (Tuning.MapChoice < 1 && Tuning.Mode == GameMode.BigSplash && maps[pick].HasFlag)
+            {
+                // Big Splash: a random map out of the ones made for it (not the Flag Rush map).
+                var splashMaps = new List<int>();
+                for (int i = 0; i < maps.Length; i++) if (!maps[i].HasFlag && i != lastMap) splashMaps.Add(i);
+                if (splashMaps.Count > 0) pick = splashMaps[Random.Range(0, splashMaps.Count)];
+            }
             if (ForceMap >= 0 && ForceMap < maps.Length) pick = ForceMap;
             lastMap = pick;
             var def = maps[pick];
