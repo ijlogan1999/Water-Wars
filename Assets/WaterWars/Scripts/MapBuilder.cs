@@ -179,7 +179,7 @@ namespace WaterWars
         public static MapData Build(Transform root)
         {
             // ---- Pick this match's map ------------------------------------------
-            var maps = NeighborhoodData.Maps;
+            var maps = MapLibrary.All;   // built-in maps plus drawn ones in Resources/Maps
             int pick = Tuning.MapChoice >= 1 && Tuning.MapChoice <= maps.Length ? Tuning.MapChoice - 1 : Random.Range(0, maps.Length);
             if (Tuning.MapChoice < 1 && pick == lastMap && maps.Length > 1) pick = (pick + 1 + Random.Range(0, maps.Length - 1)) % maps.Length;
             if (Tuning.MapChoice < 1 && (Tuning.Mode == GameMode.FlagRush || Tuning.Mode == GameMode.DyeRaid))
@@ -187,6 +187,12 @@ namespace WaterWars
                 // A random Flag Rush map (one with a flag spot), if there is one.
                 var flagMaps = new List<int>();
                 for (int i = 0; i < maps.Length; i++) if (maps[i].HasFlag) flagMaps.Add(i);
+                if (Tuning.Mode == GameMode.DyeRaid)
+                {
+                    // Dye Raid: the maps drawn for it (goals placed by hand), if there are any.
+                    var dyeMaps = flagMaps.FindAll(i => maps[i].DyeGoals != null);
+                    if (dyeMaps.Count > 0) flagMaps = dyeMaps;
+                }
                 if (flagMaps.Count > 0) pick = flagMaps[Random.Range(0, flagMaps.Count)];
             }
             if (Tuning.MapChoice < 1 && Tuning.Mode == GameMode.BigSplash && maps[pick].HasFlag)
@@ -197,6 +203,16 @@ namespace WaterWars
                 if (splashMaps.Count > 0) pick = splashMaps[Random.Range(0, splashMaps.Count)];
             }
             if (ForceMap >= 0 && ForceMap < maps.Length) pick = ForceMap;
+#if UNITY_EDITOR
+            // The map painter's "Play this map" button names the map to test (one time).
+            string test = PlayerPrefs.GetString("WW.TestMap", "");
+            if (test != "")
+            {
+                PlayerPrefs.DeleteKey("WW.TestMap");
+                int t = System.Array.FindIndex(maps, m => m.Name == test);
+                if (t >= 0) pick = t;
+            }
+#endif
             lastMap = pick;
             var def = maps[pick];
 

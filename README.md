@@ -196,6 +196,8 @@ plain-English note about what it does.
 | `GameBootstrap.cs` | The starting point. Builds the light, map, kids, referee and HUD when you press Play. |
 | `MapBuilder.cs` | Builds the chosen map out of grey boxes: houses, fences, park, school, roadblocks. |
 | `NeighborhoodData.cs` | Every house, fence, gate and map of Maple Park as numbers (made by the scripts in `Tools/`, don't edit by hand). |
+| `Blueprint/BlueprintCompiler.cs` | **Maps as text.** Reads the letter-drawing maps in `Assets/WaterWars/Resources/Maps/` and turns them into maps the game builds. A file with the same name as a built-in map replaces it. |
+| `Editor/MapPainter.cs` | **Water Wars > Map Painter**: paint, check, save and play-test those maps inside Unity. |
 | `NeighborhoodTypes.cs` | What a lot, a map, a site and a roadblock look like as data. |
 | `Kid.cs` | Anyone playing: body, Soak meter, towel, money, toys, moving and shooting, hero ability and ultimate, status effects (blinded, dizzy, rattled, slowed, revealed). |
 | `PlayerController.cs` | Turns your mouse and keyboard into actions, and runs your camera. |
@@ -226,6 +228,23 @@ accident, and you can read the whole game in these files.
 2. Change `RunSpeed = 5.5f` to `RunSpeed = 8f`.
 3. Save, go back to Unity, wait for the little spinner to finish, press Play.
    You're faster now.
+
+### Make or change a map (Map Painter)
+
+1. In Unity, open **Water Wars > Map Painter** (menu at the top).
+2. Pick a map from the list, or press **New map** (or **Copy** to start from the one you're on).
+3. Pick a letter on the left, then paint on the grid: left mouse paints, **Shift + drag**
+   fills a box, right-click picks up the letter under the mouse. Keep **Mirror** on so
+   both crews get the same map turned round.
+4. Press **Check**: it lists anything wrong (with row and column) and how many seconds
+   each crew runs to its goals.
+5. Press **Save**, then **Play this map** to walk around it.
+
+The maps are plain text files in `Assets/WaterWars/Resources/Maps/`, so GitHub Desktop
+shows exactly which squares changed. Dye Raid maps mark the goals by hand with `3`
+(Orange's laundry), `4` (Orange's buckets), `5` (Teal's laundry), `6` (Teal's buckets);
+each crew's goals go in the other crew's half. The old Python tools in `Tools/` still
+work but are no longer needed.
 
 ## 7. Saving your work to GitHub
 

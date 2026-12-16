@@ -292,7 +292,13 @@ namespace WaterWars
                 for (int i = 0; i < 2; i++)
                 {
                     Vector3 want = s + u * (len * Tuning.ObjectiveDepth) + v * (half * Tuning.ObjectiveSpread * (i == 0 ? 1f : -1f));
-                    Vector3 at = OpenPlace(map, want, 18f, taken);
+                    var hand = map.Def.DyeGoals;   // drawn on the map (letters 3 4 5 6)?
+                    if (hand != null && hand.Length == 4)
+                    {
+                        Vector2 g = hand[(owner == Team.Orange ? 0 : 2) + i];
+                        want = new Vector3(g.x, 0f, g.y);
+                    }
+                    Vector3 at = OpenPlace(map, want, hand != null ? 6f : 18f, taken);
                     DyeObjective o = i == 0
                         ? (DyeObjective)new GameObject(TeamInfo.Name(owner) + " Soak It").AddComponent<SoakItObjective>()
                         : new GameObject(TeamInfo.Name(owner) + " Targets").AddComponent<TargetsObjective>();

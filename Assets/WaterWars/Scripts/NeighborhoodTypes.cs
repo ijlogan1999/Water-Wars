@@ -160,6 +160,9 @@ namespace WaterWars
         // Sites[0] is Orange's own plant zone and Sites[1] is Teal's.
         public readonly Vector2 Flag;
         public readonly bool HasFlag;
+        // Dye Raid goals placed by hand in a drawn map (letters 3 4 5 6): Orange's laundry,
+        // Orange's buckets, Teal's laundry, Teal's buckets. Null = the game picks the spots.
+        public Vector2[] DyeGoals;
 
         public MapDef(string name, string note, string attackerStreet, float[] area, float[] attackers, float[] defenders,
             SiteDef[] sites, Roadblock[] roadblocks, Edge[] edges, Prop[] props, int[] lots, int[] fences, float[] flag = null)
