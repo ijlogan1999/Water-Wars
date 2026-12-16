@@ -32,6 +32,8 @@
 #                                    a plywood screen round road work, 4.2 m; a striped barricade
 #                                    stands on each side in `sides` (1 south, 2 east, 4 north, 8 west)
 #   ("dumpster", x, y, angle, w, d)  a dumpster, low enough to shoot over
+#   ("step"|"tallstep", x, y, angle, w, d)  climb crates, 1.0 m / 2.1 m: one jump up each
+#   ("chainlink", x, y, angle, w, d)  chain-link fence: see and shoot through, nobody gets through
 #   ("logs", x, y, angle, length)    a fallen tree or a woodpile lying along `angle`, 1.3 m wide, shoot over
 #   ("garage", x, y, angle, back)    open garage, big door facing `angle`, back door if back=1
 #   ("treehouse", x, y, angle)       platform on posts, ramp running out toward `angle`
@@ -44,9 +46,10 @@ from shapely.geometry import Polygon, LineString, box
 
 SIZE = {"car": (4.6, 1.9), "van": (5.2, 2.2), "truck": (9.3, 2.5), "rv": (10.0, 2.6), "bus": (10.0, 2.5)}   # truck: 7 m box + 2.2 m cab, as MapBuilder.Truck builds it
 HEIGHT = {"truck": 3.4, "car": 1.75, "van": 2.4, "portable": 3.2, "shed": 3.2, "stand": 2.4, "tent": 2.7, "fence": 3.0, "hedge": 4.2, "rv": 3.5, "townhome": 9.0}
-HEIGHT.update({"lockup": 4.2, "garage": 4.2, "bush": 4.2, "thicket": 6.0, "crate": 1.3, "pool": 1.2, "yard": 0.6, "treehouse": 5.4, "water": 0.0, "school": 7.0, "bleachers": 1.1, "bus": 3.0, "roadwork": 4.2, "dumpster": 1.5, "logs": 1.2})
+HEIGHT.update({"lockup": 4.2, "garage": 4.2, "bush": 4.2, "thicket": 6.0, "crate": 1.3, "pool": 1.2, "yard": 0.6, "treehouse": 5.4, "water": 0.0, "school": 7.0, "bleachers": 1.1, "bus": 3.0, "roadwork": 4.2, "dumpster": 1.5, "logs": 1.2,
+               "step": 1.0, "tallstep": 2.1, "chainlink": 0.0})   # chainlink: 0 for sight (you see through it); nobody walks through
 GARAGE = (6.0, 8.0, 4.0)     # an open blueprint garage: width, depth, width of the big door
-LOW = ("car", "crate", "pool", "water", "bleachers", "dumpster", "logs")   # low enough to see over (water: you see and shoot across, nobody walks in)
+LOW = ("car", "crate", "pool", "water", "bleachers", "dumpster", "logs", "step", "chainlink")   # low enough to see over (water: you see and shoot across, nobody walks in)
 
 def height(p):
     """How tall a prop is, in meters."""
@@ -105,7 +108,7 @@ def footprint(p):
         _, x, y, a = p
         return _local(x, y, a, [(sx*2.3, sz*2.3, 0.3, 0.3) for sx in (-1, 1) for sz in (-1, 1)] + [(0, 3.4, 1.4, 1.4)])
     if k == "paint": return []
-    if k in ("portable", "shed", "stand", "townhome", "lockup", "bush", "thicket", "crate", "pool", "yard", "water", "school", "bleachers", "dumpster", "roadwork"):
+    if k in ("portable", "shed", "stand", "townhome", "lockup", "bush", "thicket", "crate", "pool", "yard", "water", "school", "bleachers", "dumpster", "roadwork", "step", "tallstep", "chainlink"):
         _, x, y, a, w, d = p[:6]; r = math.radians(a)
         return [_rect(x, y, math.cos(r), math.sin(r), w, d)]
     if k == "logs":

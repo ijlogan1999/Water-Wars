@@ -13,6 +13,8 @@
 #   Q  school block    P  portable classroom    b  bleachers (shoot over)    Y  school bus
 #   Z  road work (a plywood screen, ROAD CLOSED barricades)    D  dumpster (shoot over)
 #   l  logs: a fallen tree or a woodpile (shoot over, one square wide)
+#   c  climb crates (1 m, jump on)   C  tall climb crates (2.1 m, jump on from c)
+#   n  chain-link fence: see and shoot through, nobody gets through
 #   _  a closed yard nobody can get into
 #
 # The number after each row is only a label (row 00 is the north edge), so a row is easy
@@ -412,23 +414,23 @@ XZ,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,ZX  04
 XZ::::VVV:::ZZ:::::::::::::::::ZZ::::::::VVVV::::ZX  05
 XZ::::::::::::::::::::::ZZ::2:::::::::::ZZ:::::::ZX  06
 XZ,,,,,,,,,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,ZZ,,,,,,,ZX  07
-XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  08
-XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  09
-XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  10
-XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  11
-XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  12
-XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhhhhX  13
-X..............X..SS...X......X...............SS..X  14
-X.pppp.......l.X..SS...X......X..ww...........SS..X  15
+XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhh..X  08
+XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhh..X  09
+XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhh..X  10
+XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhh..X  11
+XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhh..X  12
+XKKKKKKKKK,,,IIIIIIII..jjjjjjjJJJJJJJ...hhhhhhhh..X  13
+X..............X..SS..........X...............SS..X  14
+X.pppp.......l.X..SS..........X..ww...........SS..X  15
 X.pppp.......l.X.......X......X...................X  16
 X.pppp.......l.XX..XXXXXXX..XXXXX..XXXXXXX...XXXXXX  17
 X..............X;;;;;;;;;;;GGG;;;;;;;;;;;;;;;;;;;;X  18
 X......B........;;;;;;;;;;;GGG;;;;;;;;GGG;;;;;;;;;X  19
 X....TT.........;;;;;;;;;;;;;;;;;;;;;;GGG;;;;;;;;;X  20
 X....TT...SS...XXXXXXX..XXXXX..XXXXXXXXXXXXXXX..XXX  21
-X.oo......SS...X.........X......SS.X..............X  22
-X..............X.........X......SS.X...ll.........X  23
-X..............X.........X.........X..............X  24
+X.oo......SS...X.........X.......SSX..............X  22
+X..............X.........X.....cCSS....ll.........X  23
+X..............X.........X........................X  24
 XXX..IIIIIIIIhhhhhh..JJJJJJJiiiiiiiKKKKKKKK..HHHHHX  25
 XXX..IIIIIIIIhhhhhh..JJJJJJJiiiiiiiKKKKKKKK..HHHHHX  26
 XXX..IIIIIIIIhhhhhh..JJJJJJJiiiiiiiKKKKKKKK..HHHHHX  27
@@ -443,9 +445,9 @@ Xkkkkkk..jjjjjjX...................Xhhhhhh..IIIIIIX  35
 Xkkkkkk..jjjjjjX..TT.........TT....Xhhhhhh..IIIIIIX  36
 Xkkkkkk..jjjjjjX..TT....oo...TT....Xhhhhhh..IIIIIIX  37
 Xkkkkkk..jjjjjjX...................Xhhhhhh..IIIIIIX  38
-X....SS...........TT..TT.......TT.................X  39
-X.........TT..........TT.F.TT..........TT.........X  40
-X.................TT.......TT..TT...........SS....X  41
+XTTTTSS...........TT..TT.......TT............TTTTTX  39
+XTTTTT....TT..........TT.F.TT..........TT....TTTTTX  40
+XTTTTT............TT.......TT..TT...........SSTTTTX  41
 XJJJJJJ..iiiiiiX...................Xkkkkkk..hhhhhhX  42
 XJJJJJJ..iiiiiiX....TT...oo....TT..Xkkkkkk..hhhhhhX  43
 XJJJJJJ..iiiiiiX....TT.........TT..Xkkkkkk..hhhhhhX  44
@@ -460,23 +462,23 @@ XIIIII..HHHHHHHHjjjjjjjKKKKKKK..iiiiiiJJJJJJJJ..XXX  52
 XIIIII..HHHHHHHHjjjjjjjKKKKKKK..iiiiiiJJJJJJJJ..XXX  53
 XIIIII..HHHHHHHHjjjjjjjKKKKKKK..iiiiiiJJJJJJJJ..XXX  54
 XIIIII..HHHHHHHHjjjjjjjKKKKKKK..iiiiiiJJJJJJJJ..XXX  55
-X..............X.........X.........X..............X  56
-X.........ll...X.SS......X.........X..............X  57
-X..............X.SS......X.........X...SS......oo.X  58
+X........................X.........X..............X  56
+X.........ll....SSCc.....X.........X..............X  57
+X..............XSS.......X.........X...SS......oo.X  58
 XXX..XXXXXXXXXXXXXXX..XXXXX..XXXXXXX...SS...TT....X  59
 X;;;;;;;;;GGG;;;;;;;;;;;;;;;;;;;;;;.........TT....X  60
 X;;;;;;;;;GGG;;;;;;;;GGG;;;;;;;;;;;........A......X  61
 X;;;;;;;;;;;;;;;;;;;;GGG;;;;;;;;;;;X..............X  62
 XXXXXX...XXXXXXX..XXXXX..XXXXXXX..XX.l.......pppp.X  63
 X...................X......X.......X.l.......pppp.X  64
-X..SS...........ww..X......X...SS..X.l.......pppp.X  65
-X..SS...............X......X...SS..X..............X  66
-Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  67
-Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  68
-Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  69
-Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  70
-Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  71
-Xiiiiiiiiii...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  72
+X..SS...........ww..X..........SS..X.l.......pppp.X  65
+X..SS...............X..........SS..X..............X  66
+X..hhhhhhhh...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  67
+X..hhhhhhhh...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  68
+X..hhhhhhhh...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  69
+X..hhhhhhhh...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  70
+X..hhhhhhhh...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  71
+X..hhhhhhhh...KKKKKKKkkkkkkk..JJJJJJJJ,,,HHHHHHHHHX  72
 XZ,,,,,,,ZZ,,,,,,,,,,,,,,ZZ,,,,,,,,,,,,,,,,,,,,,,ZX  73
 XZ:::::::ZZ:::::::::::1::ZZ::::::::::::::::::::::ZX  74
 XZ::::VVVV::::::::ZZ:::::::::::::::::ZZ:::VVV::::ZX  75

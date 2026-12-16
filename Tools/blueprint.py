@@ -36,6 +36,10 @@
 #     l  logs: a fallen tree in the woods, a woodpile in a yard. 1.2 m, shoot over.
 #        Draw them one square wide.
 #     ~  water (a pond, a creek): nobody walks in, but you see and shoot across it
+#     c  climb crates, 1.0 m: jump onto them from the ground (a jump is 1.1 m)
+#     C  tall climb crates, 2.1 m: jump onto them from climb crates; from them, a shed roof
+#        (3.2 m) is one more jump, and from a shed a hedge (4.2 m). Each step must touch the next.
+#     n  chain-link fence: see and shoot through it, nobody gets through or over it
 #     _  a closed yard: grass and a tree nobody can get to. It must be walled in.
 #
 # compile(bp) checks the drawing (the outside ring is solid, every square of floor can be
@@ -56,7 +60,8 @@ RAMP = {'>': 0, '^': 90, '<': 180, 'v': 270}
 HOUSES = {**{c: 8.8 for c in 'HIJK'}, **{c: 5.7 for c in 'hijk'}}
 HOUSE_DEEP = 8.0                  # a house on the map's edge is made at least this deep (meters), past the edge
 BOXES = {'G': 'lockup', 'S': 'shed', 'X': 'bush', 'T': 'thicket', 'o': 'crate', '_': 'yard', 'w': 'pool', '~': 'water',
-         'Q': 'school', 'P': 'portable', 'b': 'bleachers', 'D': 'dumpster'}
+         'Q': 'school', 'P': 'portable', 'b': 'bleachers', 'D': 'dumpster',
+         'c': 'step', 'C': 'tallstep', 'n': 'chainlink'}
 FENCE = '-|+'
 VEHICLES = {2: 'car', 3: 'van', 4: 'truck', 5: 'rv'}
 WALK = set(GROUND) | set(MARKS) | set(RAMP) | {'g', 'p'}
@@ -310,7 +315,7 @@ def misplaced(bp):
         where = 'row %d col %d' % (r, c)
         edge = r == 0 or c == 0 or r + h == Hn or c + w == Wn
         island = all(g == ':' for v in sides.values() for g in v) and ch == 'T'      # trees on an island in a cul-de-sac are fine
-        thing = ch in 'oSwlb'                                                          # a thing, not a wall: it should not stand in the road at all
+        thing = ch in 'oSwlbcC'                                                        # a thing, not a wall: it should not stand in the road at all
         # a planted strip between two parking lots is fine; a clump of trees out in the road is not
         if ch not in STREET_OK and not island and not edge and flo.count(':') >= 0.6 * len(flo) and (
                 thing or (street['N'] and street['S']) or (street['E'] and street['W'])):
@@ -357,7 +362,7 @@ def misplaced(bp):
 # ---------------------------------------------------------------------------------------
 COLORS = {'.': '#9fce7a', ',': '#d9d5cc', ':': '#77777c', ';': '#c9a777', 's': '#ead9a0', 'g': '#f1ede4', '_': '#b9dc9a', 'w': '#69bdf0', '~': '#3f86c9', 'Q': '#a86a4c', 'P': '#d9b26f', 'b': '#b9bdc4', 'Y': '#f2b90f',
           'G': '#8d8d8a', 'S': '#6f8266', 'X': '#2f6b2a', 'T': '#1f4f1c', 'o': '#b08556', 'V': '#3b5f9c',
-          '-': '#7a5230', '|': '#7a5230', '+': '#7a5230', 'Z': '#f08a24', 'D': '#2f5f8f', 'l': '#8a5a2b'}
+          '-': '#7a5230', '|': '#7a5230', '+': '#7a5230', 'Z': '#f08a24', 'D': '#2f5f8f', 'l': '#8a5a2b', 'c': '#d9a76a', 'C': '#a8743f', 'n': '#9aa3ad'}
 COLORS.update({c: '#b5654b' for c in 'HIJK'}); COLORS.update({c: '#d9a28c' for c in 'hijk'})
 
 
@@ -374,7 +379,8 @@ def draw(bp, path, mp=None):
     shade = {'house': None, 'lockup': COLORS['G'], 'shed': COLORS['S'], 'bush': COLORS['X'], 'thicket': COLORS['T'], 'crate': COLORS['o'],
              'yard': COLORS['_'], 'pool': COLORS['w'], 'water': COLORS['~'], 'school': COLORS['Q'], 'bleachers': COLORS['b'], 'bus': COLORS['Y'], 'fence': COLORS['-'], 'hedge': COLORS['X'], 'garage': '#55555a', 'treehouse': '#7a5230',
              'car': '#6f8fd0', 'van': COLORS['V'], 'truck': COLORS['V'], 'rv': COLORS['V'], 'stand': '#e67e22', 'tent': '#ff6fa8',
-             'portable': '#d9b26f', 'townhome': '#b5838d', 'tree': '#2e7d32', 'roadwork': COLORS['Z'], 'dumpster': COLORS['D'], 'logs': COLORS['l']}
+             'portable': '#d9b26f', 'townhome': '#b5838d', 'tree': '#2e7d32', 'roadwork': COLORS['Z'], 'dumpster': COLORS['D'], 'logs': COLORS['l'],
+             'step': COLORS['c'], 'tallstep': COLORS['C'], 'chainlink': COLORS['n']}
     for p in mp['props']:
         if p[0] == 'paint': continue
         col = shade.get(p[0]) or ('#b5654b' if p[6] > 7 else '#d9a28c')
@@ -415,7 +421,8 @@ def draw(bp, path, mp=None):
            ('pavement', COLORS[',']), ('dirt', COLORS[';']), ('pool (see over)', COLORS['w']), ('tent roof', '#ff9cc4'),
            ('water (see across)', COLORS['~']), ('sand', COLORS['s']), ('school', COLORS['Q']), ('portable classroom', COLORS['P']),
            ('bleachers (shoot over)', COLORS['b']), ('school bus', COLORS['Y']), ('road work', COLORS['Z']),
-           ('dumpster (shoot over)', COLORS['D']), ('logs (shoot over)', COLORS['l']), ('front door', 'white')]
+           ('dumpster (shoot over)', COLORS['D']), ('logs (shoot over)', COLORS['l']),
+           ('climb crates 1 m', COLORS['c']), ('tall climb crates 2.1 m', COLORS['C']), ('chain-link (see through)', COLORS['n']), ('front door', 'white')]
     ax.legend(handles=[Patch(fc=c, ec='#444', lw=0.4, label=t) for t, c in key], loc='upper center', bbox_to_anchor=(0.5, -0.03),
               ncol=7, fontsize=6.5, frameon=False, handlelength=1.2, columnspacing=1.0)
     fig.tight_layout(); fig.savefig(path, dpi=110); plt.close(fig)
