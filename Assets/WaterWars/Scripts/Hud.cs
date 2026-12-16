@@ -135,6 +135,7 @@ namespace WaterWars
             DrawPopups(pc != null ? pc.Cam : null);
             DrawWetOverlay(player);
             DrawScreenDrops(player);
+            DrawHitDirection(player, pc);
             DrawBlind(player);
             DrawTopBar(rm);
             DrawFeed(rm);
@@ -150,6 +151,7 @@ namespace WaterWars
                 DrawProgress(rm, player);
                 if (player.Hero == HeroDef.TattleTale) DrawEnemyUlts(rm);
             }
+            DrawFrameCounter();
             if (Time.time < toastUntil) Label(new Rect(0, Screen.height * 0.67f, Screen.width, 40 * s), toast, center);
             else if (pc != null)
             {
@@ -445,6 +447,14 @@ namespace WaterWars
             Fill(glass, Panel);
             float fill = k.Soak / k.MaxSoak;
             Fill(new Rect(glass.x, glass.yMax - h * fill, w, h * fill), Water);
+            // Stage lines at a third and two thirds, and the stage name, so you always know
+            // how close you are to being Soaked.
+            for (int i = 1; i <= 2; i++) Fill(new Rect(glass.x, glass.yMax - h * i / 3f - 1, w, Mathf.Max(2f, 2 * s)), new Color(1f, 1f, 1f, 0.8f));
+            int stage = k.WetStage;
+            Color stageColor = stage >= 3 ? new Color(1f, 0.4f, 0.3f) : stage == 2 ? new Color(1f, 0.85f, 0.3f) : Color.white;
+            var old = GUI.color; GUI.color = stageColor;
+            Label(new Rect(glass.x - 10 * s, glass.y - 30 * s, 220 * s, 30 * s), Kid.StageNames[stage], small);
+            GUI.color = old;
             Label(new Rect(glass.x - 20 * s, glass.y + h * 0.35f, w + 40 * s, 40 * s), Mathf.RoundToInt(k.Soak).ToString(), mid);
             Label(new Rect(glass.x - 10 * s, glass.yMax + 4 * s, 200 * s, 30 * s), "SOAK /" + Mathf.RoundToInt(k.MaxSoak), small);
             // Shields from teammates' heroes, stacked above the glass.
@@ -592,6 +602,42 @@ namespace WaterWars
         }
 
         // ---- Getting hit: blue edges, stronger the wetter you are -----------------
+        /// Where the last hit came from: a curved marker around the crosshair pointing at it.
+        void DrawHitDirection(Kid k, PlayerController pc)
+        {
+            if (!k.Alive || pc == null || pc.Cam == null) return;
+            float age = Time.time - k.LastHitTime;
+            if (age > 1.2f || age < 0f) return;
+            Vector3 to = k.LastHitFrom - k.transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.5f) return;
+            Vector3 fwd = pc.Cam.transform.forward; fwd.y = 0f;
+            float angle = Vector3.SignedAngle(fwd, to, Vector3.up);   // 0 = in front, 90 = to your right
+            float a = Mathf.Clamp01(1.2f - age) * 0.9f;
+            float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f, r = 120 * s;
+            var old = GUI.matrix;
+            GUIUtility.RotateAroundPivot(angle, new Vector2(cx, cy));
+            for (int i = -2; i <= 2; i++)
+            {
+                float wdt = (5 - Mathf.Abs(i)) * 6 * s;
+                Fill(new Rect(cx - wdt * 0.5f, cy - r - i * i * 3 * s - 12 * s + Mathf.Abs(i) * 4 * s, wdt, 6 * s), new Color(1f, 0.45f, 0.2f, a));
+            }
+            GUI.matrix = old;
+        }
+
+        // F1 shows frames per second (to check the game stays smooth).
+        static bool showFps;
+        float fpsSmoothed;
+        int fpsToggledFrame = -1;
+        void DrawFrameCounter()
+        {
+            if (WWInput.Pressed(WWKey.F1) && fpsToggledFrame != Time.frameCount) { fpsToggledFrame = Time.frameCount; showFps = !showFps; }
+            if (!showFps) return;
+            if (Event.current.type == EventType.Repaint)
+                fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
+            Label(new Rect(Screen.width - 220 * s, 8 * s, 210 * s, 30 * s), Mathf.RoundToInt(fpsSmoothed) + " fps", smallRight);
+        }
+
         void DrawWetOverlay(Kid k)
         {
             if (!k.Alive) return;

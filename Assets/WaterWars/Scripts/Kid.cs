@@ -290,6 +290,9 @@ namespace WaterWars
             else SimUpdate();
 
             Drip();
+            steps.Tick(this);
+            if (Reloading && !wasReloading) GameAudio.Reload(this);
+            wasReloading = Reloading;
 
             // Smoothly move the eye up/down when crouching.
             var e = Eye.localPosition;
@@ -305,9 +308,13 @@ namespace WaterWars
             }
         }
 
+        readonly GameAudio.StepTracker steps = new GameAudio.StepTracker();
+        bool wasReloading;
+
         void SimUpdate()
         {
             if (Kit != null && Alive) Kit.Tick();
+            DryOff();
             if (reloadingToy != null && Time.time >= reloadDoneTime)
             {
                 reloadingToy.Ammo = reloadingToy.Def.TankShots;
@@ -446,6 +453,8 @@ namespace WaterWars
             if (toy.Ammo <= 0) { StartReload(); return false; }
 
             nextShotTime = Time.time + 1f / (toy.Def.ShotsPerSecond * FireRate);
+            // Holding the trigger: count shots in this spray (the pattern), let go and it settles.
+            if (Time.time - lastShotTime > SprayResetSeconds(toy.Def)) sprayShot = 0;
             toy.Ammo--;
             FireOneShot(toy.Def, aimDirection);
             // Burst toys fire the rest of the burst over the next few frames (see Update).
@@ -458,6 +467,27 @@ namespace WaterWars
         int burstLeft;
         float nextBurstShot;
 
+        // ---- The spray pattern --------------------------------------------------
+        // The first shot goes where you aim. Keep the trigger held and each shot drifts a
+        // little further from the crosshair, along the SAME path every time (up, then side
+        // to side), so you can learn to pull against it. Let go for a moment and it resets.
+        int sprayShot;
+        float lastShotTime = -99f;
+        /// How many shots into the current spray this kid is (for the HUD and camera kick).
+        public int SprayShot { get { return sprayShot; } }
+        static float SprayResetSeconds(ToyDef def) { return Mathf.Max(0.3f, 1.6f / Mathf.Max(1f, def.ShotsPerSecond)); }
+
+        /// Where shot number n of a spray goes, in degrees (x = right, y = up), before the
+        /// random wobble. Shot 0 is dead center.
+        public static Vector2 SprayPattern(ToyDef def, int n)
+        {
+            if (n <= 0 || def.Pellets > 1) return Vector2.zero;
+            float size = Mathf.Max(0.15f, def.SpreadDegrees) * Tuning.SprayPatternScale;
+            float up = Mathf.Min(n, 7) * 0.55f * size;                       // climbs for the first 7 shots
+            float side = n > 4 ? Mathf.Sin((n - 4) * 0.8f) * 1.6f * size : 0f;  // then sways left and right
+            return new Vector2(side, up);
+        }
+
         void FireOneShot(ToyDef def, Vector3 aimDirection)
         {
             // Moving, jumping, crouching and scoping change how steady your aim is.
@@ -466,6 +496,19 @@ namespace WaterWars
             if (Crouching) spread *= 0.7f;
             if (Rattled) spread += 5f;        // the Bully's insults
             if (Disoriented) spread += 4f;
+
+            // First shot of a spray (standing still) is nearly exact; after that the pattern
+            // takes over and the random part is small.
+            bool steady = HorizontalSpeed <= Tuning.WalkSpeed + 0.5f && Grounded;
+            if (def.Pellets == 1)
+            {
+                if (sprayShot == 0 && steady) spread *= Tuning.FirstShotSpreadFactor;
+                else if (steady) spread *= Tuning.SprayRandomFactor;
+                Vector2 p = SprayPattern(def, sprayShot);
+                if (p != Vector2.zero) aimDirection = Quaternion.AngleAxis(p.x, Eye.up) * Quaternion.AngleAxis(-p.y, Eye.right) * aimDirection;
+            }
+            sprayShot++;
+            lastShotTime = Time.time;
 
             // Spray toys fire several drops at once. Each drop wobbles on its own.
             Vector3 center = WaterShots.Wobble(aimDirection, def.Pellets > 1 ? 0f : spread);
@@ -590,6 +633,7 @@ namespace WaterWars
             LastAttacker = attacker;
             if (amount <= 0f) return;
             Soak = Mathf.Min(MaxSoak, Soak + amount);
+            if (IsPlayer) GameAudio.HitOnYou(amount, Soak >= MaxSoak);
             if (Kit != null) Kit.OnSoakTaken(amount);
             RefreshWetLook();
             if (Soak >= MaxSoak && RoundManager.Instance != null)
@@ -640,10 +684,36 @@ namespace WaterWars
             WaterShots.Drip(transform.position + new Vector3(side.x, height, side.y));
         }
 
+        // ---- Wetness stages ------------------------------------------------------
+        // Soak is shown in three clear steps so you can read it across a yard:
+        //   0 dry, 1 DAMP (a third), 2 WET (two thirds), 3 DRENCHED (nearly out).
+        public static readonly string[] StageNames = { "DRY", "DAMP", "WET", "DRENCHED" };
+        public int WetStage { get { return StageOf(Soak); } }
+        int StageOf(float soak)
+        {
+            float f = soak / MaxSoak;
+            return f <= 0.001f ? 0 : f < 1f / 3f ? 1 : f < 2f / 3f ? 2 : 3;
+        }
+        /// The soak where a stage starts (stage 1 starts at 0).
+        float StageStart(int stage) { return stage <= 1 ? 0f : MaxSoak * (stage - 1) / 3f; }
+
+        /// Drying: out of the fight for a few seconds without being hit, you dry back to the
+        /// start of the stage you are in (never below it). Chip damage fades, real hits stick.
+        void DryOff()
+        {
+            if (!Tuning.DryWithinStage || IsOut || Soak <= 0f) return;
+            if (Time.time - LastHitTime < Tuning.DryAfterSeconds) return;
+            float floor = StageStart(StageOf(Soak));
+            if (Soak <= floor) return;
+            Soak = Mathf.Max(floor, Soak - Tuning.DryPerSecond * Time.deltaTime);
+            RefreshWetLook();
+        }
+
         void RefreshWetLook()
         {
-            // Clothes get darker and bluer as they soak up water, so everyone can see who's nearly out.
-            float wet = Soak / MaxSoak;
+            // Clothes get darker and bluer in clear steps as they soak up water, so everyone
+            // can see who's nearly out, even from far away.
+            float wet = WetStage / 3f;
             Color soaked = new Color(0.12f, 0.2f, 0.45f);
             for (int i = 0; i < wetRenderers.Length; i++)
             {
@@ -759,6 +829,7 @@ namespace WaterWars
             w.SByte(NetIds.HeroId(Hero));
             w.SByte(NetIds.HeroId(PickedHero));
             w.Byte(TeleportCount & 255);
+            w.Vec(LastHitFrom);   // where the last hit came from (the hit-direction marker)
         }
 
         // Where the host last said this kid is. We glide there over one packet's time.
@@ -777,7 +848,9 @@ namespace WaterWars
             int sideId = r.Byte(), sideAmmo = r.UShort(), primId = r.Byte(), primAmmo = r.UShort();
             float reload = r.Unit(1f), blind = r.Unit(2f), speed = r.Unit(25.5f), sinceHit = r.Unit(2.55f);
             int heroId = r.SByte(), pickedId = r.SByte(), teleports = r.Byte();
+            Vector3 hitFrom = r.Vec();
             if (r.Bad) return;
+            LastHitFrom = hitFrom;
 
             bool isOut = (flags & 1) != 0, crouch = (flags & 2) != 0;
 
@@ -803,7 +876,12 @@ namespace WaterWars
             if (!mine) Zoomed = (flags & 4) != 0;
 
             // ---- Soak, money, effects -------------------------------------------
-            if (!Mathf.Approximately(soak, Soak)) { Soak = soak; RefreshWetLook(); }
+            if (!Mathf.Approximately(soak, Soak))
+            {
+                if (mine && netStarted && soak > Soak + 0.5f) GameAudio.HitOnYou(soak - Soak, soak >= MaxSoak);
+                Soak = soak;
+                RefreshWetLook();
+            }
             Towel = towel;
             shield = shieldNow; shieldUntil = shieldNow > 0f ? Time.time + 1f : 0f;
             Sunscreen = sunscreen;

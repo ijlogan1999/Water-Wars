@@ -79,6 +79,7 @@ screen.
 | B | Buy menu ("Lemonade Stand"), during the allowance phase |
 | Enter | Skip the rest of the allowance phase |
 | Tab | Scoreboard |
+| F1 | Show frames per second (is the game smooth?) |
 | Esc | Free the mouse, settings, restart |
 | [ and ] | Mouse sensitivity down / up |
 

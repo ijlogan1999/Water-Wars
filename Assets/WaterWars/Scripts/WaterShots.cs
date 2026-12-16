@@ -94,7 +94,10 @@ namespace WaterWars
             var victim = zone.Owner;
             if (victim.IsOut || (shooter != null && victim.Team == shooter.Team)) return false;
             float amount = baseSoak * zone.Multiplier;
-            if (traveled > falloffStart) amount *= 0.6f; // far shots lose punch
+            // Far shots lose punch, smoothly: full soak up to FalloffStart, then fading to
+            // Tuning.SoakAtMaxRange at the toy's max range.
+            if (traveled > falloffStart)
+                amount *= Mathf.Lerp(1f, Tuning.SoakAtMaxRange, Mathf.InverseLerp(falloffStart, Mathf.Max(range, falloffStart + 0.1f), traveled));
             victim.TakeSoak(amount, shooter, shooter != null ? shooter.transform.position : zone.transform.position);
             Hud.HitMarkerFor(shooter, zone.Zone == HitZoneType.Head, amount, zone.transform.position, victim.IsOut);
             // A big splash on whoever got hit, so everyone can see the hit land.
@@ -218,12 +221,15 @@ namespace WaterWars
         }
 
         /// One loose drop of water, on this computer only.
+        /// (Drops are reused from a pool, not made and thrown away: hundreds a second would
+        /// make the game stutter, worst of all on consoles.)
         public static Droplet Drop(Vector3 at, Vector3 velocity, float size, Material mat = null, float life = 0.5f)
         {
-            var d = Shapes.Blob("Drop", at, size, mat != null ? mat : Shapes.WaterMat(WaterLook));
-            var drop = d.AddComponent<Droplet>();
+            var drop = Droplet.Take(at, size, mat != null ? mat : Shapes.WaterMat(WaterLook));
             drop.Velocity = velocity;
             drop.Life = life;
+            drop.Lands = false;
+            drop.Restart();
             return drop;
         }
 
@@ -308,6 +314,7 @@ namespace WaterWars
         void Start()
         {
             Begin();
+            if (Tail > 0f) GameAudio.ToyFired(Shooter, start);   // every computer hears the toy
             // Online: tell your friends' computers to draw this blob too. (Done here and not
             // when it is launched, so its final color is known: hot sauce, stink bombs.)
             if (!PictureOnly) Net.Glob(this);
@@ -441,14 +448,46 @@ namespace WaterWars
         public Vector3 LandAt, LandNormal;
         float left = -1f;
         Vector3 startScale;
+        Renderer rend;
 
-        void Start() { startScale = transform.localScale; left = Life; }
+        static readonly Stack<Droplet> spare = new Stack<Droplet>();
+        const int MaxSpare = 400;
+
+        /// A drop from the pool (or a new one if the pool is empty).
+        public static Droplet Take(Vector3 at, float size, Material mat)
+        {
+            Droplet d = null;
+            while (spare.Count > 0 && d == null) d = spare.Pop();   // (skip any destroyed with their map)
+            if (d == null)
+            {
+                var go = Shapes.Blob("Drop", at, size, mat);
+                d = go.AddComponent<Droplet>();
+                d.rend = go.GetComponent<Renderer>();
+            }
+            else
+            {
+                d.transform.position = at;
+                d.transform.localScale = Vector3.one * size;
+                d.gameObject.SetActive(true);
+            }
+            if (d.rend != null && d.rend.sharedMaterial != mat) d.rend.sharedMaterial = mat;
+            return d;
+        }
+
+        public void Restart() { startScale = transform.localScale; left = Life; }
+
+        void Release()
+        {
+            if (spare.Count >= MaxSpare) { Destroy(gameObject); return; }
+            gameObject.SetActive(false);
+            spare.Push(this);
+        }
 
         void Update()
         {
             float dt = Time.deltaTime;
             left -= dt;
-            if (left <= 0f) { Destroy(gameObject); return; }
+            if (left <= 0f) { Release(); return; }
             Velocity += Vector3.down * 12f * dt;
             transform.position += Velocity * dt;
             if (Lands)
@@ -456,7 +495,7 @@ namespace WaterWars
                 if (transform.position.y <= LandAt.y)
                 {
                     WetSpot.Add(LandAt, LandNormal, 0.11f);
-                    Destroy(gameObject);
+                    Release();
                 }
                 return;
             }

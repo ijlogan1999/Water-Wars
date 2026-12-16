@@ -195,7 +195,9 @@ namespace WaterWars
                 if (dist > bestDist) continue;
                 // Bots see in front of them, unless something just hit them.
                 // A revealed enemy gets noticed wherever they are (the bot still needs a clear view).
-                if (!justHit && !other.Revealed && Vector3.Angle(transform.forward, to) > Tuning.BotSightAngle) continue;
+                // Bots also hear: a running kid, a toy firing or a reload nearby makes them look.
+                bool heard = GameAudio.HeardBy(other, transform.position);
+                if (!justHit && !heard && !other.Revealed && Vector3.Angle(transform.forward, to) > Tuning.BotSightAngle) continue;
                 if (!CanSee(other)) continue;
                 best = other;
                 bestDist = dist;

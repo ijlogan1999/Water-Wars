@@ -19,7 +19,7 @@ namespace WaterWars
     public enum WWKey
     {
         W, A, S, D, Space, LeftCtrl, C, LeftShift, R, E, Q, G, B, Tab, Escape, Enter,
-        Alpha1, Alpha2, LeftBracket, RightBracket, X, F, V
+        Alpha1, Alpha2, LeftBracket, RightBracket, X, F, V, F1, Z
     }
 
     public static class WWInput
@@ -52,6 +52,8 @@ namespace WaterWars
                 case WWKey.X: return Key.X;
                 case WWKey.F: return Key.F;
                 case WWKey.V: return Key.V;
+                case WWKey.F1: return Key.F1;
+                case WWKey.Z: return Key.Z;
                 default: return Key.RightBracket;
             }
         }
@@ -92,6 +94,8 @@ namespace WaterWars
                 case WWKey.X: return KeyCode.X;
                 case WWKey.F: return KeyCode.F;
                 case WWKey.V: return KeyCode.V;
+                case WWKey.F1: return KeyCode.F1;
+                case WWKey.Z: return KeyCode.Z;
                 default: return KeyCode.RightBracket;
             }
         }

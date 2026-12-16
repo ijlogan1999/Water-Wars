@@ -42,6 +42,27 @@ namespace WaterWars
         public const float DripsPerSecondSoaked = 9f; // drips off a kid who is nearly Soaked
         public const bool ScreenDroplets = true;      // drops run down your screen when you get hit
 
+        // ---- How shooting feels (Phase 1) ----------------------------------
+        // Spray pattern: the first shot (standing still) goes almost exactly where you aim.
+        // Holding the trigger, shots climb then sway along the same path every time, so you
+        // can learn to pull against it. Let go briefly and it resets.
+        public const float FirstShotSpreadFactor = 0.15f; // first shot's wobble, compared to the toy's normal wobble
+        public const float SprayRandomFactor = 0.5f;      // random wobble left on top of the pattern while standing
+        public const float SprayPatternScale = 1f;        // bigger = the pattern drifts further. 0 = no pattern.
+        // Camera kick: your view jumps up a little each shot and settles back.
+        public const float CameraKickDegrees = 0.35f;     // per shot for a normal toy (snipers kick 4x)
+        public const float CameraSettlePerSecond = 9f;    // degrees per second it settles back
+        // Distance: past a toy's FalloffStart, soak fades smoothly down to this much at its max range.
+        public const float SoakAtMaxRange = 0.5f;
+
+        // ---- Wetness and drying ----------------------------------------------
+        // Kids show three stages: DAMP (up to a third), WET (two thirds), DRENCHED.
+        // Drying: go this long without being hit and you dry back to the START of the stage
+        // you're in (never further). So chip hits fade, but a real soaking sticks.
+        public const bool DryWithinStage = true;   // false = no drying at all (the old way)
+        public const float DryAfterSeconds = 3f;
+        public const float DryPerSecond = 12f;
+
         // ---- Flag Rush -----------------------------------------------------
         public const int PointsToWin = 11;          // 1 point for winning a round, 1 for grabbing the flag. First to 11.
         public const float FlagRoundSeconds = 600f; // 10:00. No plant by then: the defenders win.

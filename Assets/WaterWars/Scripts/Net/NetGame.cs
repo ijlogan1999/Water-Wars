@@ -48,7 +48,7 @@ namespace WaterWars
     {
         /// Both computers must run the same version of the game. Raise this number whenever
         /// what is sent over the network changes, so mismatched copies refuse politely.
-        public const int Protocol = 2;
+        public const int Protocol = 3;   // 3: hit direction in each kid's snapshot
         public const float SendRate = 30f;        // snapshots per second, host to joiners
         const float InputRate = 60f;              // inputs per second, joiner to host
         const float SilenceLimit = 12f;           // seconds of nothing before we call it a lost connection

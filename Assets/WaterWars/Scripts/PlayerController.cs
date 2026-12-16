@@ -43,6 +43,7 @@ namespace WaterWars
         float yaw, pitch;
         Transform viewToy;
         float kick;
+        float recoil;   // camera kick: degrees your view is pushed up right now (settles back)
         int spectateIndex;
         int seenTeleports;
         bool spectating;
@@ -72,9 +73,13 @@ namespace WaterWars
             onFired = () =>
             {
                 kick = 1f;
-                // Fast toys hiss quietly (they fire a lot), slow ones a bit louder.
+                // (Your toy's sound is played by GameAudio when the water leaves it.)
                 var toy = kid.Current != null ? kid.Current.Def : null;
-                if (toy != null) Hud.PlaySquirt(toy.ShotsPerSecond > 5f ? 0.12f : 0.3f);
+                if (toy != null)
+                {
+                    float k = Tuning.CameraKickDegrees * (toy.Category == "Sniper" ? 4f : toy.Pellets > 1 ? 2.5f : 1f);
+                    recoil = Mathf.Min(recoil + k, 6f);
+                }
             };
             kid.OnFired += onFired;
             yaw = transform.eulerAngles.y;
@@ -134,8 +139,9 @@ namespace WaterWars
                     yaw += Mathf.Sin(Time.time * 5.3f) * 40f * Time.deltaTime;
                     pitch = Mathf.Clamp(pitch + Mathf.Sin(Time.time * 3.7f) * 25f * Time.deltaTime, -88f, 88f);
                 }
+                recoil = Mathf.MoveTowards(recoil, 0f, Tuning.CameraSettlePerSecond * Time.deltaTime);
                 input.Yaw = yaw;
-                input.Pitch = pitch;
+                input.Pitch = Mathf.Clamp(pitch - recoil, -88f, 88f);   // the kick pushes your view (and aim) up
 
                 // ---- Keys and buttons -----------------------------------------------
                 input.Interact = WWInput.Held(WWKey.E);                                   // grab / plant / disarm
@@ -160,7 +166,7 @@ namespace WaterWars
             if (Net.IsClient)
             {
                 // The host moves your kid. Turn your own view right away so the mouse never feels late.
-                if (kid.Alive && !wantCursor) kid.SetLook(yaw, pitch);
+                if (kid.Alive && !wantCursor) kid.SetLook(input.Yaw, input.Pitch);
                 kid.Zoomed = zoomed;   // show the scope right away too
                 Net.Game.SetInput(input);
             }
