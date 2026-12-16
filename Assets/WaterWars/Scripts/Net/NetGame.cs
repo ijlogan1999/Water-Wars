@@ -48,7 +48,7 @@ namespace WaterWars
     {
         /// Both computers must run the same version of the game. Raise this number whenever
         /// what is sent over the network changes, so mismatched copies refuse politely.
-        public const int Protocol = 1;
+        public const int Protocol = 2;
         public const float SendRate = 30f;        // snapshots per second, host to joiners
         const float InputRate = 60f;              // inputs per second, joiner to host
         const float SilenceLimit = 12f;           // seconds of nothing before we call it a lost connection
@@ -518,9 +518,9 @@ namespace WaterWars
             events.Byte(EvStreak); events.SByte(IndexOf(shooter)); events.Vec(origin); events.Vec(dir); events.Vec(end);
         }
 
-        public void SendSplash(Vector3 at, Color color, int drops, float power)
+        public void SendSplash(Vector3 at, Color color, int drops, float power, Vector3 normal)
         {
-            events.Byte(EvSplash); events.Vec(at); events.Color(color); events.Byte(drops); events.Float(power);
+            events.Byte(EvSplash); events.Vec(at); events.Color(color); events.Byte(drops); events.Float(power); events.Vec(normal);
         }
 
         public void SendGlob(WaterGlob glob)
@@ -528,11 +528,14 @@ namespace WaterWars
             var rend = glob.GetComponent<Renderer>();
             events.Byte(EvGlob);
             events.SByte(IndexOf(glob.Shooter));
-            events.Vec(glob.transform.position);
-            events.Vec(glob.Velocity);
+            events.Vec(glob.StartPosition);
+            events.Vec(glob.StartVelocity);
             events.Float(glob.Gravity);
             events.Float(glob.Range);
-            events.Float(glob.transform.localScale.x);
+            events.Float(glob.Size);
+            events.Float(glob.Tail);            // > 0: a toy's shot, with a stream behind it
+            events.Float(glob.FalloffStart);
+            events.Float(glob.SplashRadius);
             events.Color(rend != null && rend.sharedMaterial != null ? rend.sharedMaterial.color : WaterShots.WaterColor);
         }
 
@@ -698,8 +701,8 @@ namespace WaterWars
                     }
                     case EvSplash:
                     {
-                        Vector3 at = r.Vec(); Color color = r.Color(); int drops = r.Byte(); float power = r.Float();
-                        if (!r.Bad) WaterShots.Splash(at, color, drops, power);
+                        Vector3 at = r.Vec(); Color color = r.Color(); int drops = r.Byte(); float power = r.Float(); Vector3 normal = r.Vec();
+                        if (!r.Bad) WaterShots.Splash(at, color, drops, power, normal);
                         break;
                     }
                     case EvGlob:
@@ -707,10 +710,15 @@ namespace WaterWars
                         int who = r.SByte();
                         Vector3 at = r.Vec(), velocity = r.Vec();
                         float gravity = r.Float(), range = r.Float(), size = r.Float();
+                        float tail = r.Float(), falloff = r.Float(), splashRadius = r.Float();
                         Color color = r.Color();
                         if (r.Bad) break;
-                        var go = Shapes.Ball("Water", at, size, color, null);
+                        var go = tail > 0f ? Shapes.Blob("Water", at, size, Shapes.WaterMat(WaterShots.WaterLook))
+                                           : Shapes.Ball("Water", at, size, color, null);
                         var glob = go.AddComponent<WaterGlob>();
+                        glob.Tail = tail;
+                        glob.FalloffStart = falloff;
+                        glob.SplashRadius = splashRadius;
                         glob.PictureOnly = true;
                         glob.Shooter = KidAt(rm, who);
                         glob.Velocity = velocity;
@@ -828,7 +836,7 @@ namespace WaterWars
 
         // ---- Things to show on friends' screens too (host only; quiet otherwise) ----------------
         public static void Streak(Kid shooter, Vector3 origin, Vector3 dir, Vector3 end) { if (IsHost) Game.SendStreak(shooter, origin, dir, end); }
-        public static void Splash(Vector3 at, Color color, int drops, float power) { if (IsHost) Game.SendSplash(at, color, drops, power); }
+        public static void Splash(Vector3 at, Color color, int drops, float power, Vector3 normal) { if (IsHost) Game.SendSplash(at, color, drops, power, normal); }
         public static void Glob(WaterGlob glob) { if (IsHost) Game.SendGlob(glob); }
         public static void Sound(HeroWorld.Sound sound, Vector3 at, float volume) { if (IsHost) Game.SendSound(sound, at, volume); }
         public static void Feed(string line) { if (IsHost) Game.SendFeed(line); }

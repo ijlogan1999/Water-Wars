@@ -251,7 +251,7 @@ namespace WaterWars
 
             Vector3 dir = (aimPoint - eye).normalized;
             var toy = kid.Current.Def;
-            if (toy.Arcing) dir = LobAim(eye, aimPoint, toy.WaterSpeed, toy.WaterGravity);
+            if (toy.Flies) dir = LobAim(eye, aimPoint, toy.FlightSpeed, toy.FlightGravity);
 
             // Turn toward the aim direction smoothly.
             Quaternion want = Quaternion.LookRotation(dir);

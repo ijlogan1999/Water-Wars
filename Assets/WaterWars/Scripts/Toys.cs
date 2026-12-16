@@ -10,8 +10,9 @@
 // legs count x0.75.
 //
 // How to read a toy:
-//   Instant   = the water hits the moment you fire (like a laser).
-//   Arcing    = visible water that flies and falls, so you aim a bit high.
+//   Arcing    = slow water that lobs, so you aim a bit high (cans, buckets, soakers).
+//   Not arcing = a high-pressure toy: fast, nearly flat water. (It only hits the
+//               instant you click if Tuning.AllWaterFlies is turned off.)
 //   Pellets   = drops per shot (shotgun-style spray), each doing SoakPerHit.
 //   Burst     = shots per trigger pull.
 //   ZoomFov   = right-click scope (smaller number = more zoom). 0 = no scope.
@@ -48,6 +49,29 @@ namespace WaterWars
         public float ReloadSeconds;
         public float Range;             // water past this distance does nothing
         public float FalloffStart;      // past this distance, soak drops to 60%
+
+        // ---- How this toy's water flies (worked out from the numbers above) ----
+        /// True if the water is real water in the air (always, unless Tuning.AllWaterFlies is off).
+        public bool Flies { get { return Arcing || Tuning.AllWaterFlies; } }
+        /// Meters per second as it leaves the nozzle.
+        public float FlightSpeed { get { return Arcing ? WaterSpeed : Tuning.PressureSpeedBase + Range * Tuning.PressureSpeedPerRange; } }
+        /// How fast it drops.
+        public float FlightGravity { get { return Arcing ? WaterGravity : Tuning.PressureGravity; } }
+        /// How thick one shot of water looks (bigger soak = fatter water).
+        public float WaterSize { get { return Pellets > 1 ? 0.08f : Mathf.Clamp(0.07f + SoakPerHit * 0.0022f, 0.09f, 0.26f); } }
+        /// How long the water trailing behind each shot is, in seconds of flight. Hold-to-fire
+        /// toys trail all the way back to the next shot, so they draw one unbroken jet.
+        public float StreamSeconds
+        {
+            get
+            {
+                float speed = Mathf.Max(1f, FlightSpeed);
+                if (Pellets > 1) return Mathf.Min(0.04f, 1.2f / speed);
+                if (HoldToFire) return Mathf.Min(1.05f / ShotsPerSecond, Tuning.StreamLengthMeters / speed);
+                if (Burst > 1) return Mathf.Min(BurstInterval * 1.05f, Tuning.StreamLengthMeters / speed);
+                return Tuning.SquirtLengthMeters / speed;
+            }
+        }
 
         // How the grey-box version looks in your hands (until Ian's models replace it).
         public Color ViewColor;
