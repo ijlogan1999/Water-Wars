@@ -14,7 +14,11 @@
 //   Shift        walk (steadier)      E (hold)     grab / plant the flag (Flag Rush), plant / disarm (Big Splash)
 //   G            drop the Big One (the flag in Flag Rush)     B   buy menu (allowance phase)
 //   Enter        skip the allowance phase          Tab   scoreboard
-//   Esc          free the mouse / settings
+//   Esc          free the mouse / settings / play with friends
+//
+// Online (see Net/PlayerInput.cs): this script only gathers what you want to do
+// into a PlayerInput. Hosting or alone, that is acted on at once. In a friend's
+// game it is sent to their computer, which moves your kid for you.
 //
 // When you're Soaked, the camera follows a teammate who's still in (click to
 // switch who you watch).
@@ -34,6 +38,8 @@ namespace WaterWars
         public Kid Spectating { get; private set; }
 
         Kid kid;
+        PlayerInput input, seenInput;   // what you want to do this frame, and last frame (see Net/PlayerInput.cs)
+        System.Action onFired;
         float yaw, pitch;
         Transform viewToy;
         float kick;
@@ -63,8 +69,17 @@ namespace WaterWars
             viewToy = new GameObject("View Toy").transform;
             viewToy.SetParent(camGo.transform, false);
 
-            kid.OnFired += () => kick = 1f;
+            onFired = () => kick = 1f;
+            kid.OnFired += onFired;
             yaw = transform.eulerAngles.y;
+        }
+
+        /// Online, the kid you play can change (switching crews on the hero screen). The old
+        /// kid's PlayerController is removed, and takes its camera with it.
+        void OnDestroy()
+        {
+            if (kid != null && onFired != null) kid.OnFired -= onFired;
+            if (Cam != null) Destroy(Cam.gameObject);
         }
 
         void Update()
@@ -76,72 +91,74 @@ namespace WaterWars
             if (kid.TeleportCount != seenTeleports) { seenTeleports = kid.TeleportCount; yaw = transform.eulerAngles.y; pitch = 0f; }
 
             // ---- Menus and the mouse cursor ---------------------------------
-            if (WWInput.Pressed(WWKey.Escape)) { CursorFree = !CursorFree; BuyMenuOpen = false; }
-            if (WWInput.Pressed(WWKey.B) && rm.Phase == Phase.Buy && kid.Alive) BuyMenuOpen = !BuyMenuOpen;
+            bool typing = Hud.OnlineMenuOpen;   // typing an address: letters aren't hotkeys
+            if (WWInput.Pressed(WWKey.Escape)) { CursorFree = !CursorFree; BuyMenuOpen = false; Hud.OnlineMenuOpen = false; }
+            if (WWInput.Pressed(WWKey.B) && rm.Phase == Phase.Buy && kid.Alive && !typing) BuyMenuOpen = !BuyMenuOpen;
             if (rm.Phase != Phase.Buy) BuyMenuOpen = false;
-            if (WWInput.Pressed(WWKey.Enter)) rm.SkipBuyPhase();
+            if (WWInput.Pressed(WWKey.Enter) && !typing) rm.SkipBuyPhase();
 
-            bool wantCursor = CursorFree || BuyMenuOpen || rm.Phase == Phase.HeroSelect || rm.Phase == Phase.MatchOver;
+            bool wantCursor = CursorFree || BuyMenuOpen || Hud.OnlineMenuOpen || rm.Phase == Phase.HeroSelect || rm.Phase == Phase.MatchOver;
             Cursor.lockState = wantCursor ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = wantCursor;
 
             UpdateViewToy();
 
-            if (!kid.Alive) { Spectate(); return; }
-            if (spectating) StopSpectating();
-            if (wantCursor) { kid.WantsInteract = false; kid.Move(Vector3.zero, 0f, false); return; }
-
-            // ---- Looking ----------------------------------------------------
-            // Right-click scopes in with sniper toys. Aim slows down while zoomed.
-            var def = kid.Current.Def;
-            kid.Zoomed = def.ZoomFov > 0f && WWInput.AimHeld() && !kid.Reloading;
-            float wantFov = kid.Zoomed ? def.ZoomFov : Tuning.FieldOfView;
-            Cam.fieldOfView = Mathf.MoveTowards(Cam.fieldOfView, wantFov, Time.deltaTime * 400f);
-            Vector2 look = WWInput.MouseDelta() * MouseSensitivity * (Cam.fieldOfView / Tuning.FieldOfView);
-            yaw += look.x;
-            pitch = Mathf.Clamp(pitch - look.y, -88f, 88f);
-            // Disoriented (barked at, shoved): your view sways on its own.
-            if (kid.Disoriented)
+            // Everything you want your kid to do this frame goes into `input`. Alone or hosting
+            // it is acted on right here; in a friend's game it is sent to their computer.
+            input.MenuOpen = wantCursor;
+            input.TeleportAck = (byte)(kid.TeleportCount & 255);
+            bool zoomed = false;
+            if (kid.Alive && spectating) StopSpectating();
+            if (!kid.Alive) Spectate();
+            else if (!wantCursor)
             {
-                yaw += Mathf.Sin(Time.time * 5.3f) * 40f * Time.deltaTime;
-                pitch = Mathf.Clamp(pitch + Mathf.Sin(Time.time * 3.7f) * 25f * Time.deltaTime, -88f, 88f);
+                // ---- Looking ----------------------------------------------------
+                // Right-click scopes in with sniper toys. Aim slows down while zoomed.
+                var def = kid.Current.Def;
+                input.Aim = WWInput.AimHeld();
+                zoomed = def.ZoomFov > 0f && input.Aim && !kid.Reloading;
+                float wantFov = zoomed ? def.ZoomFov : Tuning.FieldOfView;
+                Cam.fieldOfView = Mathf.MoveTowards(Cam.fieldOfView, wantFov, Time.deltaTime * 400f);
+                Vector2 look = WWInput.MouseDelta() * MouseSensitivity * (Cam.fieldOfView / Tuning.FieldOfView);
+                yaw += look.x;
+                pitch = Mathf.Clamp(pitch - look.y, -88f, 88f);
+                // Disoriented (barked at, shoved): your view sways on its own.
+                if (kid.Disoriented)
+                {
+                    yaw += Mathf.Sin(Time.time * 5.3f) * 40f * Time.deltaTime;
+                    pitch = Mathf.Clamp(pitch + Mathf.Sin(Time.time * 3.7f) * 25f * Time.deltaTime, -88f, 88f);
+                }
+                input.Yaw = yaw;
+                input.Pitch = pitch;
+
+                // ---- Keys and buttons -----------------------------------------------
+                input.Interact = WWInput.Held(WWKey.E);                                   // grab / plant / disarm
+                input.Crouch = WWInput.Held(WWKey.LeftCtrl) || WWInput.Held(WWKey.C);
+                input.Walk = WWInput.Held(WWKey.LeftShift);
+                input.MoveZ = (WWInput.Held(WWKey.W) ? 1 : 0) - (WWInput.Held(WWKey.S) ? 1 : 0);
+                input.MoveX = (WWInput.Held(WWKey.D) ? 1 : 0) - (WWInput.Held(WWKey.A) ? 1 : 0);
+                input.Fire = WWInput.FireHeld();
+                if (WWInput.Pressed(WWKey.Space)) input.Jump++;
+                if (WWInput.FirePressed()) input.FirePress++;
+                if (WWInput.Pressed(WWKey.Alpha1)) input.SwitchMain++;
+                if (WWInput.Pressed(WWKey.Alpha2)) input.SwitchSide++;
+                if (WWInput.Pressed(WWKey.R)) input.Reload++;
+                if (WWInput.Pressed(WWKey.Q)) input.Ability++;
+                if (WWInput.Pressed(WWKey.X)) input.Ultimate++;
+                if (WWInput.Pressed(WWKey.F)) input.Balloon++;
+                if (WWInput.Pressed(WWKey.V)) input.HeroAction++;
+                if (WWInput.AimPressed()) input.AltFire++;
+                if (WWInput.Pressed(WWKey.G)) input.Drop++;                               // drop the flag for a teammate
             }
-            kid.SetLook(yaw, pitch);
 
-            // ---- Interact (plant / disarm): hold E. You can't move while doing it.
-            kid.WantsInteract = WWInput.Held(WWKey.E);
-            bool busy = rm.IsInteracting(kid);
-
-            // ---- Moving -------------------------------------------------------
-            kid.SetCrouch(WWInput.Held(WWKey.LeftCtrl) || WWInput.Held(WWKey.C));
-            Vector3 wish = Vector3.zero;
-            if (!rm.MovementLocked && !busy)
+            if (Net.IsClient)
             {
-                if (WWInput.Held(WWKey.W)) wish += transform.forward;
-                if (WWInput.Held(WWKey.S)) wish -= transform.forward;
-                if (WWInput.Held(WWKey.D)) wish += transform.right;
-                if (WWInput.Held(WWKey.A)) wish -= transform.right;
+                // The host moves your kid. Turn your own view right away so the mouse never feels late.
+                if (kid.Alive && !wantCursor) kid.SetLook(yaw, pitch);
+                kid.Zoomed = zoomed;   // show the scope right away too
+                Net.Game.SetInput(input);
             }
-            float speed = kid.Crouching ? Tuning.CrouchSpeed : WWInput.Held(WWKey.LeftShift) ? Tuning.WalkSpeed : Tuning.RunSpeed;
-            kid.Move(wish, speed, !rm.MovementLocked && !busy && WWInput.Pressed(WWKey.Space));
-
-            // ---- Toys -----------------------------------------------------------
-            if (WWInput.Pressed(WWKey.Alpha1)) kid.SwitchTo(true);
-            if (WWInput.Pressed(WWKey.Alpha2)) kid.SwitchTo(false);
-            if (WWInput.Pressed(WWKey.R)) kid.StartReload();
-            if (!busy && (WWInput.FireHeld() || WWInput.FirePressed())) kid.TryFire(kid.AimDirection, WWInput.FirePressed());
-            if (WWInput.Pressed(WWKey.Q)) kid.TryUseAbility(kid.AimDirection);
-            if (WWInput.Pressed(WWKey.X)) kid.TryUseUltimate(kid.AimDirection);
-            if (WWInput.Pressed(WWKey.F)) kid.ThrowBalloon(kid.AimDirection);
-            if (WWInput.Pressed(WWKey.V)) kid.TryHeroAction(kid.AimDirection);
-            if (def.ZoomFov <= 0f && WWInput.AimPressed()) kid.TryAltFire(kid.AimDirection);
-
-            // ---- Drop the Big One for a teammate -------------------------------
-            if (WWInput.Pressed(WWKey.G) && rm.Big.Carrier == kid && rm.Phase == Phase.Play)
-            {
-                rm.Big.Drop(transform.position + transform.forward * 1.8f);
-                rm.AddFeed(rm.FlagRush ? "You dropped the flag" : "You dropped the Big One");
-            }
+            else KidDriver.Apply(kid, input, ref seenInput, rm, true);
 
             // ---- Settings: [ and ] change mouse sensitivity ---------------------
             if (WWInput.Pressed(WWKey.LeftBracket)) MouseSensitivity = Mathf.Max(0.2f, MouseSensitivity - 0.2f);

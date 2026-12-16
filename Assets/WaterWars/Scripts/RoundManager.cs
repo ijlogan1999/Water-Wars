@@ -36,6 +36,11 @@
 //   disarming.
 //   First crew to 7 rounds wins. Crews swap sides after round 6. At 6-6 the
 //   last round is sudden death with a fixed loadout.
+//
+// ONLINE (see Net/NetGame.cs): only the host's computer runs this referee. Friends
+// who join take over a bot's kid; when they leave, the bot comes back. A computer
+// that joined doesn't run any of the rules here: the host sends it the score,
+// the clock and so on (NetWrite / NetRead at the bottom of this file).
 // ---------------------------------------------------------------------------
 
 using System.Collections.Generic;
@@ -89,8 +94,10 @@ namespace WaterWars
         public bool MovementLocked { get { return Phase == Phase.HeroSelect || Phase == Phase.Buy || Phase == Phase.MatchOver; } }
         public bool IsInteracting(Kid k) { return k != null && (k == Planter || k == Disarmer || grabProgress.ContainsKey(k)); }
 
-        // Messages for the HUD.
-        public string Banner { get; private set; }
+        // Messages for the HUD. The big banner can say something different to each crew
+        // ("ROUND WON" / "ROUND LOST"), so there is one text per crew.
+        readonly string[] banners = new string[2];
+        public string Banner { get { return Player != null ? banners[(int)Player.Team] : banners[0]; } }
         public float BannerUntil { get; private set; }
         public readonly List<string> Feed = new List<string>();
         public readonly List<float> FeedTimes = new List<float>();
@@ -105,6 +112,7 @@ namespace WaterWars
         // =====================================================================
         static readonly string[] OrangeNames = { "Danny", "Keisha", "Mo", "Theo" };
         static readonly string[] TealNames = { "Ravi", "Becca", "Lou", "Tasha", "Gus" };
+        const string SpareName = "Sam";   // the bot that takes your kid if you switch crews online
 
         public void Setup(MapData map, Transform world)
         {
@@ -112,6 +120,7 @@ namespace WaterWars
             Big = BigOne.Create(world);
 
             Player = Kid.Create("You", Team.Orange, true, world);
+            Player.BotName = SpareName;
             Player.gameObject.AddComponent<PlayerController>();
             Kids.Add(Player);
             for (int i = 0; i < Tuning.TeamSize - 1; i++) AddBot(OrangeNames[i % OrangeNames.Length], Team.Orange, world);
@@ -131,17 +140,100 @@ namespace WaterWars
             Kids.Add(bot);
         }
 
-        /// Called by the hero picker on screen.
+        /// ONLINE, on a computer that joined a game: make the ten kids as empty puppets.
+        /// The host says what they are called and what they do.
+        public void SetupClient(MapData map, Transform world, string[] names, Team[] teams)
+        {
+            Map = map;
+            Big = BigOne.Create(world);
+            for (int i = 0; i < names.Length; i++)
+            {
+                var k = Kid.Create(names[i], teams[i], false, world);
+                k.Controller.enabled = false;
+                Kids.Add(k);
+            }
+            RolesDecided = !FlagRush;
+            if (FlagRush) Big.PlaceOnStand(Map.FlagSpot);
+            Phase = Phase.HeroSelect;
+        }
+
+        /// Make this kid the one played at THIS computer (camera, keyboard and mouse).
+        public void SetLocalPlayer(Kid k)
+        {
+            if (Player == k) return;
+            if (Player != null)
+            {
+                var old = Player.GetComponent<PlayerController>();
+                if (old != null) Destroy(old);
+                Player.SetLocalView(false);
+            }
+            Player = k;
+            k.SetLocalView(true);
+            k.gameObject.AddComponent<PlayerController>();
+            Big.RefreshLook();
+        }
+
+        /// HOST: put the right "driver" on a kid: the bot brain, or a friend's keys from the network.
+        public void RefreshController(Kid k)
+        {
+            bool bot = !k.IsHuman;
+            var brain = k.GetComponent<BotBrain>();
+            if (bot && brain == null) brain = k.gameObject.AddComponent<BotBrain>();
+            if (brain != null)
+            {
+                bool was = brain.enabled;
+                brain.enabled = bot;
+                if (bot && !was && Phase != Phase.HeroSelect)
+                {
+                    // A bot taking over in the middle of a match needs its orders.
+                    brain.OnRoundStart();
+                    if (FlagRush && RolesDecided) brain.OnRolesDecided();
+                }
+            }
+            var driver = k.GetComponent<NetPlayerDriver>();
+            if (k.NetOwner >= 0 && driver == null) k.gameObject.AddComponent<NetPlayerDriver>();
+            if (k.NetOwner < 0 && driver != null) Destroy(driver);
+            if (!k.Alive) return;
+            k.WantsInteract = false;
+        }
+
+        /// The hero screen: this kid wants this hero. No two people can pick the same one.
+        /// Playing alone, your pick starts the match. Online, the host presses Start.
+        public bool PickHero(Kid kid, HeroDef hero)
+        {
+            if (Net.IsClient) { Net.Game.SendCommand(NetCommand.PickHero, NetIds.HeroId(hero)); return true; }
+            if (Phase != Phase.HeroSelect || kid == null || hero == null) return false;
+            foreach (var k in Kids) if (k != kid && k.PickedHero == hero) return false;
+            kid.PickedHero = hero;
+            if (!Net.Online) StartMatch();
+            return true;
+        }
+
+        /// Who has picked this hero on the hero screen (null = still free).
+        public Kid PickedBy(HeroDef hero)
+        {
+            foreach (var k in Kids) if (k.PickedHero == hero) return k;
+            return null;
+        }
+
         public void StartMatch(HeroDef playerHero)
         {
+            Player.PickedHero = playerHero;
+            StartMatch();
+        }
+
+        /// Start the match. Anyone who hasn't picked (every bot, and slow friends) is dealt a hero.
+        public void StartMatch()
+        {
+            if (Net.IsClient || Phase != Phase.HeroSelect) return;
             // Everyone gets a different hero: shuffle the rest and deal them out.
             var pool = new List<HeroDef>(HeroDef.All);
-            pool.Remove(playerHero);
+            foreach (var k in Kids) if (k.PickedHero != null) pool.Remove(k.PickedHero);
             for (int i = pool.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
             int next = 0;
             foreach (var k in Kids)
             {
-                k.SetHero(k == Player ? playerHero : pool[next++ % pool.Count]);
+                k.SetHero(k.PickedHero ?? pool[next++ % pool.Count]);
                 k.Money = Tuning.StartMoney;
                 k.StripGear();
                 survivedLastRound[k] = false;
@@ -159,7 +251,7 @@ namespace WaterWars
         void StartRound()
         {
             HeroWorld.Clear();   // throw away last round's fans, walls, traps and clouds
-            if (Tuning.NewMapEachRound && Round > 1) Map = GameBootstrap.RegenerateMap();
+            if (Tuning.NewMapEachRound && Round > 1) { Map = GameBootstrap.RegenerateMap(); Net.MapChanged(); }
             if (FlagRush) { StartFlagRound(); return; }
             SuddenDeath = Round > Tuning.SwapSidesAfterRound * 2;
             // You are on Orange. FirstAttackers is whoever attacks in the first half.
@@ -180,13 +272,10 @@ namespace WaterWars
                 }
             }
 
-            // Hand the Big One to an attacker. If you're attacking, it's yours.
-            Kid carrier = Player.Team == Attackers ? Player : null;
-            if (carrier == null)
-            {
-                var options = Kids.FindAll(k => k.Team == Attackers);
-                carrier = options[Random.Range(0, options.Count)];
-            }
+            // Hand the Big One to an attacker. If a person is attacking, it's theirs.
+            var options = Kids.FindAll(k => k.Team == Attackers && k.IsHuman);
+            if (options.Count == 0) options = Kids.FindAll(k => k.Team == Attackers);
+            Kid carrier = options[Random.Range(0, options.Count)];
             Big.GiveTo(carrier);
 
             PlantProgress = 0f;
@@ -202,10 +291,10 @@ namespace WaterWars
             foreach (var k in Kids)
             {
                 var brain = k.GetComponent<BotBrain>();
-                if (brain != null) brain.OnRoundStart();
+                if (brain != null && brain.enabled) brain.OnRoundStart();
             }
-            string side = Player.Team == Attackers ? "ATTACK: carry the Big One to site A or B" : "DEFEND: protect sites A and B";
-            ShowBanner((SuddenDeath ? "SUDDEN DEATH" : "Round " + Round) + "\n" + side, 5f);
+            string title = (SuddenDeath ? "SUDDEN DEATH" : "Round " + Round) + "\n";
+            ShowBanner(t => title + (t == Attackers ? "ATTACK: carry the Big One to site A or B" : "DEFEND: protect sites A and B"), 5f);
         }
 
         void StartFlagRound()
@@ -229,7 +318,7 @@ namespace WaterWars
             foreach (var k in Kids)
             {
                 var brain = k.GetComponent<BotBrain>();
-                if (brain != null) brain.OnRoundStart();
+                if (brain != null && brain.enabled) brain.OnRoundStart();
             }
             ShowBanner("Round " + Round + "\nRUSH: grab the flag in the middle (hold E)", 5f);
         }
@@ -262,11 +351,13 @@ namespace WaterWars
 
         public void SkipBuyPhase()
         {
+            if (Net.IsClient) return;   // online, only the host can skip ahead
             if (Phase == Phase.Buy) PhaseTimeLeft = Mathf.Min(PhaseTimeLeft, 0.01f);
         }
 
         void Update()
         {
+            if (Net.IsClient) return;   // joined a friend's game: their computer is the referee
             float dt = Time.deltaTime;
             switch (Phase)
             {
@@ -403,14 +494,15 @@ namespace WaterWars
             PlantProgress = 0f;
             Planter = null;
             AddFeed(k.DisplayName + " grabbed the flag! +1 " + TeamInfo.Name(k.Team));
-            string you = Player.Team == Attackers
-                ? "You ATTACK: carry the flag to " + Map.ZoneOf(Defenders).Name + " and hold E"
-                : "You DEFEND: keep them out of " + Map.ZoneOf(Defenders).Name + ". You can't pick the flag up.";
-            ShowBanner(TeamInfo.Name(k.Team) + " has the flag!\n" + you, 4f);
+            string zoneName = Map.ZoneOf(Defenders).Name;
+            string title = TeamInfo.Name(k.Team) + " has the flag!\n";
+            ShowBanner(t => title + (t == Attackers
+                ? "You ATTACK: carry the flag to " + zoneName + " and hold E"
+                : "You DEFEND: keep them out of " + zoneName + ". You can't pick the flag up."), 4f);
             foreach (var kid in Kids)
             {
                 var brain = kid.GetComponent<BotBrain>();
-                if (brain != null) brain.OnRolesDecided();
+                if (brain != null && brain.enabled) brain.OnRolesDecided();
             }
         }
 
@@ -456,7 +548,7 @@ namespace WaterWars
                 if (Vector3.Distance(k.transform.position, Big.Position) <= Tuning.PickupReach)
                 {
                     Big.GiveTo(k);
-                    AddFeed(k.DisplayName + " picked up the Big One");
+                    AddFeed(k.DisplayName + (FlagRush ? " picked up the flag" : " picked up the Big One"));
                     return;
                 }
             }
@@ -591,8 +683,8 @@ namespace WaterWars
                 survivedLastRound[k] = k.Alive;
             }
 
-            bool youWon = winner == Player.Team;
-            ShowBanner((youWon ? "ROUND WON" : "ROUND LOST") + (FlagRush ? " (+1 " + TeamInfo.Name(winner) + ")" : "") + "\n" + reason, Tuning.RoundOverSeconds);
+            string rest = (FlagRush ? " (+1 " + TeamInfo.Name(winner) + ")" : "") + "\n" + reason;
+            ShowBanner(t => (t == winner ? "ROUND WON" : "ROUND LOST") + rest, Tuning.RoundOverSeconds);
         }
 
         void NextRound()
@@ -604,7 +696,7 @@ namespace WaterWars
                 {
                     Phase = Phase.MatchOver;
                     Team champ = Score[0] > Score[1] ? Team.Orange : Score[1] > Score[0] ? Team.Teal : LastRoundWinner ?? Team.Orange;
-                    ShowBanner((champ == Player.Team ? "YOU WIN THE MATCH!" : TeamInfo.Name(champ) + " wins the match") + "\n" + Score[0] + " - " + Score[1], 9999f);
+                    ShowBanner(t => (t == champ ? "YOU WIN THE MATCH!" : TeamInfo.Name(champ) + " wins the match") + "\n" + Score[0] + " - " + Score[1], 9999f);
                     return;
                 }
                 Round++;
@@ -615,7 +707,7 @@ namespace WaterWars
             {
                 Phase = Phase.MatchOver;
                 Team champ = Score[0] >= Tuning.RoundsToWin ? Team.Orange : Team.Teal;
-                ShowBanner(champ == Player.Team ? "YOU WIN THE MATCH!" : TeamInfo.Name(champ) + " wins the match", 9999f);
+                ShowBanner(t => t == champ ? "YOU WIN THE MATCH!" : TeamInfo.Name(champ) + " wins the match", 9999f);
                 return;
             }
             Round++;
@@ -687,6 +779,7 @@ namespace WaterWars
         {
             string why;
             if (!CanBuy(kid, item, out why)) return false;
+            if (Net.IsClient) { Net.Game.SendCommand(NetCommand.BuyItem, (int)item); return true; }   // ask the host
             kid.Money -= Cost(item, kid);
             switch (item)
             {
@@ -713,6 +806,7 @@ namespace WaterWars
         {
             string why;
             if (!CanBuyToy(kid, toy, out why)) return false;
+            if (Net.IsClient) { Net.Game.SendCommand(NetCommand.BuyToy, NetIds.ToyId(toy)); return true; }   // ask the host
             kid.Money -= toy.Cost;
             if (toy.Slot == ToySlot.Primary)
             {
@@ -731,14 +825,25 @@ namespace WaterWars
         // =====================================================================
         // Messages
         // =====================================================================
-        public void ShowBanner(string text, float seconds)
+        public void ShowBanner(string text, float seconds) { ShowBanner(text, text, seconds); }
+
+        /// A banner that reads differently for each crew: `textFor` is asked once per crew.
+        public void ShowBanner(System.Func<Team, string> textFor, float seconds)
         {
-            Banner = text;
+            ShowBanner(textFor(Team.Orange), textFor(Team.Teal), seconds);
+        }
+
+        public void ShowBanner(string orangeText, string tealText, float seconds)
+        {
+            banners[0] = orangeText;
+            banners[1] = tealText;
             BannerUntil = Time.time + seconds;
+            Net.Banner(orangeText, tealText, seconds);   // online: show it on your friends' screens too
         }
 
         public void AddFeed(string line)
         {
+            Net.Feed(line);   // online: show it on your friends' screens too
             Feed.Add(line);
             FeedTimes.Add(Time.time);
             if (Feed.Count > 6) { Feed.RemoveAt(0); FeedTimes.RemoveAt(0); }
@@ -749,6 +854,79 @@ namespace WaterWars
             int n = 0;
             foreach (var k in Kids) if (k.Team == t && k.Alive) n++;
             return n;
+        }
+
+        // =====================================================================
+        // Online play: the host packs the referee's state, joiners unpack it
+        // =====================================================================
+        public void NetWrite(NetWriter w)
+        {
+            w.Byte((int)Phase);
+            w.Float(PhaseTimeLeft);
+            w.Byte(Round);
+            w.Byte((SuddenDeath ? 1 : 0) | (RolesDecided ? 2 : 0));
+            w.Byte(Score[0]);
+            w.Byte(Score[1]);
+            w.Byte((int)Attackers);
+            w.Float(PlantProgress);
+            w.SByte(Kids.IndexOf(Planter));
+            w.SByte(Kids.IndexOf(Disarmer));
+            // Flag Rush: how far along each kid's grab is (255 = not grabbing).
+            foreach (var k in Kids)
+            {
+                float g = GrabProgress(k);
+                w.Byte(g < 0f ? 255 : Mathf.Min(254, Mathf.RoundToInt(g / Tuning.FlagGrabSeconds * 254f)));
+            }
+            // The flag / Big One.
+            w.Byte((int)Big.State);
+            w.SByte(Kids.IndexOf(Big.Carrier));
+            w.Vec(Big.transform.position);
+            w.SByte(Map.Sites != null && Big.PlantedAt != null ? System.Array.IndexOf(Map.Sites, Big.PlantedAt) : -1);
+            w.Float(Big.FuseLeft);
+            w.Float(Big.DisarmProgress);
+        }
+
+        public void NetRead(NetReader r)
+        {
+            int phase = r.Byte();
+            float timeLeft = r.Float();
+            int round = r.Byte(), flags = r.Byte(), s0 = r.Byte(), s1 = r.Byte(), attackers = r.Byte();
+            float plant = r.Float();
+            int planter = r.SByte(), disarmer = r.SByte();
+            var grabs = new int[Kids.Count];
+            for (int i = 0; i < grabs.Length; i++) grabs[i] = r.Byte();
+            int bigState = r.Byte(), carrier = r.SByte();
+            Vector3 bigAt = r.Vec();
+            int site = r.SByte();
+            float fuse = r.Float(), disarm = r.Float();
+            if (r.Bad) return;
+
+            Phase = (Phase)phase;
+            PhaseTimeLeft = timeLeft;
+            Round = round;
+            SuddenDeath = (flags & 1) != 0;
+            RolesDecided = (flags & 2) != 0;
+            Score[0] = s0;
+            Score[1] = s1;
+            Attackers = (Team)attackers;
+            PlantProgress = plant;
+            Planter = KidAt(planter);
+            Disarmer = KidAt(disarmer);
+            grabProgress.Clear();
+            for (int i = 0; i < grabs.Length; i++)
+                if (grabs[i] != 255) grabProgress[Kids[i]] = grabs[i] / 254f * Tuning.FlagGrabSeconds;
+            Site plantedAt = Map.Sites != null && site >= 0 && site < Map.Sites.Length ? Map.Sites[site] : null;
+            Big.NetApply((BigOneState)bigState, KidAt(carrier), bigAt, plantedAt, fuse, disarm);
+        }
+
+        Kid KidAt(int index) { return index >= 0 && index < Kids.Count ? Kids[index] : null; }
+
+        /// JOINER: the host sent a banner (one text per crew).
+        public void NetBanner(string orangeText, string tealText, float seconds)
+        {
+            banners[0] = orangeText;
+            banners[1] = tealText;
+            BannerUntil = Time.time + seconds;
         }
     }
 }

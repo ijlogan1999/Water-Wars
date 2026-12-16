@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace WaterWars
 {
-    public class Hud : MonoBehaviour
+    public partial class Hud : MonoBehaviour   // the online menus are in Net/HudOnline.cs
     {
         static float hitMarkerUntil;
         static bool hitMarkerHead;
@@ -52,6 +52,9 @@ namespace WaterWars
 
         void Awake()
         {
+#if WW_STEAM && UNITY_STANDALONE
+            SteamBoot.Ensure();   // so a Steam invite from a friend reaches us even before the menu is opened
+#endif
             // Make the hit sounds in code (no audio files needed): a quick falling "plip",
             // and a longer two-note "bloop" when you soak someone out.
             sfx = gameObject.AddComponent<AudioSource>();
@@ -87,7 +90,7 @@ namespace WaterWars
         static float toastUntil;
         public static void Toast(string text) { toast = text; toastUntil = Time.time + 2f; }
 
-        GUIStyle big, mid, small, smallRight, center, button, box;
+        GUIStyle big, mid, small, smallRight, center, button, box, field;
         float s; // scale so the HUD looks the same size on any screen
         int lastStyleHeight;
 
@@ -106,14 +109,22 @@ namespace WaterWars
             center = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };
             button = new GUIStyle(GUI.skin.button) { fontSize = (int)(22 * s), wordWrap = true };
             box = new GUIStyle(GUI.skin.box);
+            field = new GUIStyle(GUI.skin.textField) { fontSize = (int)(22 * s), alignment = TextAnchor.MiddleLeft };
             foreach (var st in new[] { big, mid, small, smallRight, center }) st.normal.textColor = Color.white;
         }
 
         void OnGUI()
         {
             var rm = RoundManager.Instance;
-            if (rm == null || rm.Player == null) return;
+            if (rm == null) return;
             MakeStyles();
+            if (rm.Player == null)
+            {
+                // Just joined a friend's game: the host hasn't told us which kid is ours yet.
+                if (Net.IsClient) Shadowed(new Rect(0, Screen.height * 0.4f, Screen.width, 80 * s), "Joining the game...", big);
+                return;
+            }
+            if (OnlineMenuOpen) { DrawOnlineMenu(); return; }
             var player = rm.Player;
             var pc = player.GetComponent<PlayerController>();
 
@@ -187,7 +198,9 @@ namespace WaterWars
         {
             Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0.05f, 0.1f, 0.2f, 0.8f));
             Shadowed(new Rect(0, 20 * s, Screen.width, 70 * s), "WATER WARS", big);
-            Label(new Rect(0, 90 * s, Screen.width, 30 * s), (rm.FlagRush ? "Grey-box prototype: Flag Rush on " + rm.Map.Name + ", 5v5 against bots. First crew to " + Tuning.PointsToWin + " points." : "Grey-box prototype: Big Splash, 5v5 against bots.") + " Pick a hero (hover to read, click to play).", center);
+            string versus = Net.Online ? "5v5 with friends (bots fill the empty spots)" : "5v5 against bots";
+            Label(new Rect(0, 90 * s, Screen.width, 30 * s), (rm.FlagRush ? "Grey-box prototype: Flag Rush on " + rm.Map.Name + ", " + versus + ". First crew to " + Tuning.PointsToWin + " points." : "Grey-box prototype: Big Splash, " + versus + ".") + " Pick a hero (hover to read, click to " + (Net.Online ? "pick" : "play") + ").", center);
+            DrawOnlineButton(new Rect(Screen.width - 420 * s, 20 * s, 400 * s, 56 * s));
 
             int cols = 4;
             float w = 300 * s, h = 82 * s, gap = 14 * s;
@@ -202,9 +215,15 @@ namespace WaterWars
                 var hero = all[i];
                 var r = new Rect(x0 + (i % cols) * (w + gap), y0 + (i / cols) * (h + gap), w, h);
                 Fill(new Rect(r.x, r.y, 10 * s, r.height), hero.Color);
-                if (GUI.Button(new Rect(r.x + 10 * s, r.y, r.width - 10 * s, r.height), hero.Name + "\n" + hero.Class, btn)) rm.StartMatch(hero);
+                // Online, a hero someone else already picked is greyed out with their name on it.
+                var taker = rm.PickedBy(hero);
+                string label = hero.Name + "\n" + (taker == null ? hero.Class.ToString() : taker == rm.Player ? "YOUR PICK" : "taken by " + taker.DisplayName);
+                GUI.enabled = taker == null || taker == rm.Player;
+                if (GUI.Button(new Rect(r.x + 10 * s, r.y, r.width - 10 * s, r.height), label, btn)) rm.PickHero(rm.Player, hero);
+                GUI.enabled = true;
                 if (r.Contains(Event.current.mousePosition)) hover = hero;
             }
+            if (Net.Online) DrawOnlineStrip(rm);
             if (hover != null) hoveredHero = hover;
             var show = hoveredHero ?? all[0];
 
@@ -404,7 +423,8 @@ namespace WaterWars
             Fill(new Rect(r.x + 14 * s, r.y + 36 * s, (w - 28 * s) * Mathf.Clamp01((float)k.UltPoints / h.UltCost), 5 * s),
                 k.UltReady ? new Color(1f, 0.85f, 0.2f) : h.Color);
             string line2 = h.Name + ": " + h.PassiveName;
-            if (k.Kit != null && !string.IsNullOrEmpty(k.Kit.Status)) line2 += "     " + k.Kit.Status;
+            string status = k.StatusLine;
+            if (!string.IsNullOrEmpty(status)) line2 += "     " + status;
             Label(new Rect(r.x + 14 * s, r.y + 44 * s, w - 28 * s, 30 * s), line2, small);
         }
 
@@ -418,7 +438,7 @@ namespace WaterWars
             if (k.Rattled) bits.Add("Rattled (shaky aim)");
             if (k.Laughing) bits.Add("Laughing (can't squirt)");
             if (k.Slowed) bits.Add("Slowed");
-            if (HeroWorld.AbilitiesBlockedAt(k.transform.position)) bits.Add("A parent is watching: no abilities");
+            if (k.AbilitiesBlockedHere) bits.Add("A parent is watching: no abilities");
             if (bits.Count == 0) return;
             var st = new GUIStyle(center);
             st.normal.textColor = new Color(1f, 0.75f, 0.4f);
@@ -448,7 +468,7 @@ namespace WaterWars
         void DrawHints(RoundManager rm, Kid k)
         {
             string hint = null;
-            if (rm.Phase == Phase.Buy) hint = "Allowance phase: press B to shop. Press Enter to start the round now.";
+            if (rm.Phase == Phase.Buy) hint = Net.IsClient ? "Allowance phase: press B to shop. The round starts when the timer ends (the host can press Enter)." : "Allowance phase: press B to shop. Press Enter to start the round now.";
             else if (rm.Phase == Phase.Play && rm.FlagRush)
             {
                 var enemyZone = rm.RolesDecided ? rm.Map.ZoneOf(rm.Defenders) : null;
@@ -641,7 +661,7 @@ namespace WaterWars
         // ---- Esc menu ---------------------------------------------------------------
         void DrawPauseMenu(PlayerController pc)
         {
-            float w = 460 * s, h = 330 * s;
+            float w = 460 * s, h = 400 * s;
             var r = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
             Fill(r, new Color(0f, 0f, 0f, 0.8f));
             Label(new Rect(r.x, r.y + 10 * s, w, 40 * s), "Paused (the game keeps running)", mid);
@@ -651,14 +671,18 @@ namespace WaterWars
             if (GUI.Button(new Rect(r.xMax - 210 * s, r.y + 100 * s, 170 * s, 50 * s), "Faster", button))
                 PlayerController.MouseSensitivity += 0.2f;
             if (GUI.Button(new Rect(r.x + 40 * s, r.y + 170 * s, w - 80 * s, 55 * s), "Back to the game", button)) pc.CursorFree = false;
-            if (GUI.Button(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Restart the match", button)) GameBootstrap.Restart();
+            // Online, only the host can restart (everyone who joined follows along).
+            if (Net.IsClient) Label(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Only the host can restart the match", center);
+            else if (GUI.Button(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Restart the match", button)) GameBootstrap.Restart();
+            DrawOnlineButton(new Rect(r.x + 40 * s, r.y + 310 * s, w - 80 * s, 55 * s));
         }
 
         void DrawMatchOver()
         {
             float w = 360 * s;
-            if (GUI.Button(new Rect((Screen.width - w) * 0.5f, Screen.height * 0.75f, w, 60 * s), "Play again", button))
-                GameBootstrap.Restart();
+            var r = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.75f, w, 60 * s);
+            if (Net.IsClient) Label(r, "Waiting for the host to press Play again", center);
+            else if (GUI.Button(r, "Play again", button)) GameBootstrap.Restart();
         }
 
         // ---- Tab: who's who ------------------------------------------------------------

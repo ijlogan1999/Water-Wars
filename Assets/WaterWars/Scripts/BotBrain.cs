@@ -363,7 +363,7 @@ namespace WaterWars
             foreach (var k in rm.Kids)
             {
                 if (k == kid || !k.Alive || k.Team != kid.Team) continue;
-                if (k.IsPlayer && rm.GrabProgress(k) < 0f) continue;   // you count only while you're holding E on it
+                if (k.IsHuman && rm.GrabProgress(k) < 0f) continue;   // you count only while you're holding E on it
                 if (Vector3.Distance(k.transform.position, p) < mine) return false;
             }
             return true;
@@ -428,7 +428,7 @@ namespace WaterWars
             float mine = Vector3.Distance(transform.position, p);
             foreach (var k in rm.Kids)
             {
-                if (k == kid || !k.Alive || k.Team != kid.Team || k.IsPlayer) continue;
+                if (k == kid || !k.Alive || k.Team != kid.Team || k.IsHuman) continue;
                 if (Vector3.Distance(k.transform.position, p) < mine) return false;
             }
             return true;

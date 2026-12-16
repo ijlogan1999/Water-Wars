@@ -149,7 +149,7 @@ namespace WaterWars
             if (from != null && from.Team == Team) return;
             Health -= amount;
             WaterShots.Splash(transform.position + Vector3.up * 0.5f, WaterShots.WaterColor, 6, 2f);
-            if (from != null && from.IsPlayer) Hud.ShowHitMarker(false, amount, transform.position + Vector3.up, Health <= 0f);
+            Hud.HitMarkerFor(from, false, amount, transform.position + Vector3.up, Health <= 0f);
             if (Health <= 0f)
             {
                 if (OnSoakedOut != null) OnSoakedOut();
@@ -204,6 +204,9 @@ namespace WaterWars
                 return root;
             }
         }
+
+        /// The same parent, or nothing if no kit has made anything this round.
+        public static Transform ExistingRoot { get { return root; } }
 
         public class Zone { public Vector3 Center; public float Radius; public float Until; public Team Team; }
         public static readonly List<Zone> ParentZones = new List<Zone>();  // Over-Protective Parent: no abilities
@@ -269,6 +272,7 @@ namespace WaterWars
         /// Play a made-in-code sound at a spot in the world.
         public static void Play(Sound s, Vector3 at, float volume = 1f)
         {
+            Net.Sound(s, at, volume);   // online: your friends hear it too
             if (!clips.TryGetValue(s, out var clip) || clip == null)
             {
                 switch (s)

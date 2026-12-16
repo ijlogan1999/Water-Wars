@@ -153,6 +153,40 @@ namespace WaterWars
             ApplyFlagLook();
         }
 
+        /// Online, on a computer that joined: the host says where the flag / Big One is and
+        /// what state it is in. Do the same thing here so it looks the same.
+        public void NetApply(BigOneState state, Kid carrier, Vector3 at, Site site, float fuse, float disarm)
+        {
+            if (state != State || carrier != Carrier)
+            {
+                switch (state)
+                {
+                    case BigOneState.Carried: if (carrier != null) GiveTo(carrier); break;
+                    case BigOneState.OnStand: PlaceOnStand(at); break;
+                    case BigOneState.Dropped: Drop(at); break;
+                    case BigOneState.Planted: Plant(site, at); break;
+                    case BigOneState.Burst: MarkBurst(); break;
+                    case BigOneState.Disarmed: MarkDisarmed(); break;
+                }
+                State = state;
+            }
+            if (State != BigOneState.Carried) transform.position = at;
+            DisarmProgress = disarm;
+            if (State == BigOneState.Planted)
+            {
+                float dt = Mathf.Max(0f, FuseLeft - fuse);   // swell up by however much the fuse burned
+                FuseLeft = fuse + dt;
+                if (!flagLook) TickFuse(dt);
+            }
+            FuseLeft = fuse;
+        }
+
+        /// Call when "who is you" changes, so the thing on your own back doesn't block your view.
+        public void RefreshLook()
+        {
+            if (State == BigOneState.Carried && Carrier != null) GiveTo(Carrier);
+        }
+
         public void MarkBurst() { State = BigOneState.Burst; balloon.gameObject.SetActive(false); ApplyFlagLook(); }
         public void MarkDisarmed() { State = BigOneState.Disarmed; balloon.localScale = Vector3.one * 0.6f; }
 

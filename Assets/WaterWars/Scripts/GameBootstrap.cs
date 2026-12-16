@@ -9,6 +9,10 @@
 // get "unhooked" in the editor. As real art arrives, pieces will move into
 // normal Unity scenes and prefabs.
 //
+// Playing online (see the Net folder): the host builds the game exactly like
+// this. A computer that joins a friend's game throws this world away and builds
+// the host's map instead (BuildClientWorld).
+//
 // The scene "Assets/Scenes/Prototype.unity" holds one object with this script.
 // If you press Play in an empty scene instead, it still starts by itself.
 // ---------------------------------------------------------------------------
@@ -47,15 +51,54 @@ namespace WaterWars
         {
             instance = this;
             Application.targetFrameRate = 144;
+            // Keep running when you click on another window. Online, a host who alt-tabs must not
+            // freeze the game for everyone (and it lets you test with two copies on one PC).
+            Application.runInBackground = true;
             QualitySettings.shadowDistance = 90f;
             StartCoroutine(BuildGame());
         }
 
         /// Throw everything away and start a new match (used by "Play again").
+        /// Online, only the host can do this; everyone who joined follows along.
         public static void Restart()
         {
-            if (instance == null) return;
+            if (instance == null || Net.IsClient) return;
             instance.StartCoroutine(instance.Rebuild());
+        }
+
+        /// ONLINE, on a computer that joined a game: throw away our own world and build the
+        /// host's map, with ten empty kids that will copy what the host's kids do.
+        public static void BuildClientWorld(int mapIndex, string[] names, Team[] teams)
+        {
+            var b = instance;
+            if (b == null) return;
+            b.StopAllCoroutines();
+            if (b.world != null) { b.world.gameObject.SetActive(false); Destroy(b.world.gameObject); }
+            Kid.All.Clear();
+            HeroWorld.Clear();
+
+            b.world = new GameObject("World (a friend's game)").transform;
+            SetUpLighting(b.world);
+            b.mapRoot = new GameObject("Neighborhood").transform;
+            b.mapRoot.SetParent(b.world, false);
+            MapBuilder.ForceMap = mapIndex;
+            var map = MapBuilder.Build(b.mapRoot);
+            MapBuilder.ForceMap = -1;
+
+            var rmGo = new GameObject("Round Manager");
+            rmGo.transform.SetParent(b.world, false);
+            var rm = rmGo.AddComponent<RoundManager>();
+            rm.SetupClient(map, b.world, names, teams);
+            rmGo.AddComponent<Hud>();
+        }
+
+        /// ONLINE, joiner: the host switched to another map between rounds.
+        public static MapData RegenerateMap(int mapIndex)
+        {
+            MapBuilder.ForceMap = mapIndex;
+            var map = RegenerateMap();
+            MapBuilder.ForceMap = -1;
+            return map;
         }
 
         /// Throw away the map and build a different one
@@ -71,7 +114,7 @@ namespace WaterWars
 
         IEnumerator Rebuild()
         {
-            if (world != null) Destroy(world.gameObject);
+            if (world != null) { world.gameObject.SetActive(false); Destroy(world.gameObject); }
             Kid.All.Clear();
             yield return null; // wait one frame so the old map is really gone
             yield return BuildGame();
@@ -90,6 +133,7 @@ namespace WaterWars
             var rm = rmGo.AddComponent<RoundManager>();
             rm.Setup(map, world);
             rmGo.AddComponent<Hud>();
+            Net.HostWorldBuilt(rm);   // hosting online: put your friends back on their kids in the new match
 
             // Turn off any other camera in the scene (like the default "Main Camera"), ours is on the player.
             foreach (var cam in FindAllCameras())

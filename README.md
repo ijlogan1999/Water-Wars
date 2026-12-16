@@ -4,11 +4,14 @@ An original 5v5 round-based tactical hero shooter: neighborhood kids, a 1990s
 summer afternoon, and water toys. Nobody gets hurt, they just get soaked and
 sit on the curb.
 
-This repo is the Unity project. Right now it holds the **first offline
-prototype**: a grey-box map, first-person movement, two water toys, the Soak
+This repo is the Unity project. Right now it holds the **first
+prototype**: a grey-box map, first-person movement, water toys, the Soak
 meter, towels, the allowance buy phase, and two round loops against bots:
 **Flag Rush** (the main mode, on Juniper Green) and the older Big Splash.
-Online play over Steam comes next.
+
+You can also **play online with friends**: one person hosts, friends join and
+take over bots. See [ONLINE.md](ONLINE.md) for how to test it and how to add
+Steam.
 
 ---
 
@@ -176,6 +179,13 @@ plain-English note about what it does.
 | `NavGraph.cs` | How bots find their way around the map. |
 | `WWInput.cs` | Reads the keyboard and mouse (works with both of Unity's input systems). |
 | `Editor/PrototypeSceneSetup.cs` | Makes the Prototype scene and the **Water Wars** menu in the editor. |
+| `Net/NetGame.cs` | **Online play.** Start here: the top of the file explains how hosting and joining work. |
+| `Net/PlayerInput.cs` | The keys a joiner sends to the host, and how a kid acts on them. |
+| `Net/NetTransport.cs`, `Net/SteamTransport.cs` | How the packets travel: a direct connection, or through Steam. |
+| `Net/NetMirror.cs` | Shows hero gadgets (butler, Toy Wall, stink clouds...) on joiners' screens. |
+| `Net/NetBuffer.cs` | Packs numbers and text into packets. |
+| `Net/HudOnline.cs` | The "Play with friends" menu. |
+| `Editor/SteamSetup/SteamSetup.cs` | Switches Steam play on when the Steamworks.NET plugin is in the project. |
 
 The game builds itself in code when you press Play, so the scene looks
 almost empty in the editor. That's on purpose: nothing can get unhooked by
@@ -197,8 +207,8 @@ in git. Unity's big `Library` and `Temp` folders are ignored on purpose.
 
 ## 8. What's next
 
-1. Online play: the same game hosted over Steam for up to 10 friends
-   (Netcode for GameObjects + Steam).
+1. Online play is in (see [ONLINE.md](ONLINE.md)). Next for it: playtest
+   with friends, then make joiners' movement feel instant ("prediction").
 2. Playtesting and balancing the 12 heroes (every number is in `HeroKits.cs`
    and `Heroes.cs`), then real models and sounds for their gadgets.
 3. Art: your Blender models replace the grey boxes; the golden-hour cartoon
