@@ -227,11 +227,32 @@ namespace WaterWars
         }
 
         // ---- Watching a teammate while you sit on the curb ---------------------
+        // F2 while you're out: a free camera to watch the bots (WASD, mouse, Space up, C down).
+        bool freeCam;
+        float freeYaw, freePitch;
+
+        void FreeCamera()
+        {
+            Spectating = null;
+            if (Cam.transform.parent != null) { Cam.transform.SetParent(null, true); freeYaw = Cam.transform.eulerAngles.y; freePitch = 30f; }
+            Vector2 look = WWInput.MouseDelta() * MouseSensitivity;
+            freeYaw += look.x;
+            freePitch = Mathf.Clamp(freePitch - look.y, -89f, 89f);
+            Cam.transform.rotation = Quaternion.Euler(freePitch, freeYaw, 0f);
+            Vector3 move = Cam.transform.forward * ((WWInput.Held(WWKey.W) ? 1 : 0) - (WWInput.Held(WWKey.S) ? 1 : 0))
+                         + Cam.transform.right * ((WWInput.Held(WWKey.D) ? 1 : 0) - (WWInput.Held(WWKey.A) ? 1 : 0))
+                         + Vector3.up * ((WWInput.Held(WWKey.Space) ? 1 : 0) - (WWInput.Held(WWKey.C) ? 1 : 0));
+            float speed = WWInput.Held(WWKey.LeftShift) ? 40f : 15f;
+            Cam.transform.position += move * speed * Time.deltaTime;
+        }
+
         void Spectate()
         {
             var rm = RoundManager.Instance;
             spectating = true;
             Cam.fieldOfView = Tuning.FieldOfView;
+            if (WWInput.Pressed(WWKey.F2)) freeCam = !freeCam;
+            if (freeCam) { FreeCamera(); return; }
             var mates = rm.Kids.FindAll(k => k.Team == kid.Team && k.Alive && k != kid);
             if (WWInput.FirePressed()) spectateIndex++;
             if (mates.Count == 0)
@@ -256,6 +277,7 @@ namespace WaterWars
         void StopSpectating()
         {
             spectating = false;
+            freeCam = false;
             Spectating = null;
             Cam.transform.SetParent(kid.Eye, false);
             Cam.transform.localPosition = Vector3.zero;

@@ -81,6 +81,7 @@ screen.
 | Enter | Skip the rest of the allowance phase |
 | Tab | Scoreboard |
 | F1 | Show frames per second (is the game smooth?) |
+| F2 | While you're out: free camera to watch the bots (WASD, mouse, Space up, C down, Shift fast) |
 | Esc | Free the mouse, settings, restart |
 | [ and ] | Mouse sensitivity down / up |
 
