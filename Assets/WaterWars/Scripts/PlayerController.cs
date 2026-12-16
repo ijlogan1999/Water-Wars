@@ -120,7 +120,7 @@ namespace WaterWars
             input.TeleportAck = (byte)(kid.TeleportCount & 255);
             bool zoomed = false;
             if (kid.Alive && spectating) StopSpectating();
-            if (!kid.Alive) Spectate();
+            if (!kid.Alive) { Spectate(); if (WWInput.Pressed(WWKey.Z)) input.Nozzle++; }
             else if (!wantCursor)
             {
                 // ---- Looking ----------------------------------------------------
@@ -160,7 +160,8 @@ namespace WaterWars
                 if (WWInput.Pressed(WWKey.F)) input.Balloon++;
                 if (WWInput.Pressed(WWKey.V)) input.HeroAction++;
                 if (WWInput.AimPressed()) input.AltFire++;
-                if (WWInput.Pressed(WWKey.G)) input.Drop++;                               // drop the flag for a teammate
+                if (WWInput.Pressed(WWKey.G)) input.Drop++;
+                if (WWInput.Pressed(WWKey.Z)) input.Nozzle++;                             // Dye Raid: dye split / nozzle                               // drop the flag for a teammate
             }
 
             if (Net.IsClient)

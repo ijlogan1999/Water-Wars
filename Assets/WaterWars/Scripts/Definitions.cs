@@ -12,7 +12,8 @@ namespace WaterWars
     /// Which game mode a match plays (Tuning.Mode).
     ///   FlagRush:  grab the flag in the middle; whoever grabs it attacks the other crew's zone.
     ///   BigSplash: the old mode: attackers plant the Big One at site A or B, defenders disarm it.
-    public enum GameMode { FlagRush, BigSplash }
+    ///   DyeRaid:   both crews attack at once; first to finish 2 of their 3 goals wins (DyeRaid.cs).
+    public enum GameMode { FlagRush, BigSplash, DyeRaid }
 
     /// The two crews. Colors come from the design doc (orange vs teal bandanas).
     public enum Team { Orange, Teal }

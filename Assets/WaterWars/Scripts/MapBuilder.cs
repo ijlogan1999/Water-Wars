@@ -76,6 +76,8 @@ namespace WaterWars
         // SiteA is Orange's own zone, SiteB Teal's.
         public bool FlagRush;
         public Vector3 FlagSpot;
+        /// Dye Raid on a two-ended map: both crews attack. Spawns work like Flag Rush (Orange = "Attacker" side).
+        public bool DyeRaid;
 
         /// Flag Rush: where this crew starts, sits out when soaked, and which zone is its own.
         public List<Vector3> SpawnsOf(Team t) { return t == Team.Orange ? AttackerSpawns : DefenderSpawns; }
@@ -85,6 +87,8 @@ namespace WaterWars
 
         public string Describe()
         {
+            if (DyeRaid)
+                return "Map: " + Name + " (Dye Raid)\nYour goals are in the other crew's half.";
             if (FlagRush)
                 return "Map: " + Name + " (Flag Rush)\nOrange zone: " + SiteA.Address + "\nTeal zone: " + SiteB.Address;
             return "Map: " + Name + "\nAttackers start on " + AttackerAddress +
@@ -178,7 +182,7 @@ namespace WaterWars
             var maps = NeighborhoodData.Maps;
             int pick = Tuning.MapChoice >= 1 && Tuning.MapChoice <= maps.Length ? Tuning.MapChoice - 1 : Random.Range(0, maps.Length);
             if (Tuning.MapChoice < 1 && pick == lastMap && maps.Length > 1) pick = (pick + 1 + Random.Range(0, maps.Length - 1)) % maps.Length;
-            if (Tuning.MapChoice < 1 && Tuning.Mode == GameMode.FlagRush)
+            if (Tuning.MapChoice < 1 && (Tuning.Mode == GameMode.FlagRush || Tuning.Mode == GameMode.DyeRaid))
             {
                 // A random Flag Rush map (one with a flag spot), if there is one.
                 var flagMaps = new List<int>();
@@ -198,7 +202,9 @@ namespace WaterWars
 
             var map = new MapData { Name = def.Name, Def = def, AttackerAddress = def.AttackerStreet };
             map.FlagRush = def.HasFlag && Tuning.Mode == GameMode.FlagRush;
-            if (def.HasFlag && !map.FlagRush) Debug.Log("Water Wars: " + def.Name + " is a Flag Rush map, but Tuning.Mode is BigSplash. Playing Big Splash on it.");
+            map.DyeRaid = def.HasFlag && Tuning.Mode == GameMode.DyeRaid;
+            if (!def.HasFlag && Tuning.Mode == GameMode.DyeRaid) Debug.LogWarning("Water Wars: " + def.Name + " is not a two-ended map, so this match plays Big Splash. Set Tuning.MapChoice to 0 or 7 for Dye Raid.");
+            if (def.HasFlag && !map.FlagRush && !map.DyeRaid) Debug.Log("Water Wars: " + def.Name + " is a Flag Rush map, but Tuning.Mode is BigSplash. Playing Big Splash on it.");
             if (!def.HasFlag && Tuning.Mode == GameMode.FlagRush) Debug.LogWarning("Water Wars: " + def.Name + " has no flag spot, so this match plays Big Splash. Set Tuning.MapChoice to 7 (Juniper Green) for Flag Rush.");
             Rect b = def.Bounds;
             map.Center = new Vector3(b.center.x, 0f, b.center.y);
@@ -261,7 +267,7 @@ namespace WaterWars
                 center.y = 0f;
                 sites[i] = new Site { Name = i == 0 ? "A" : "B", Address = sd.Label, Center = center, Radius = sd.Radius };
                 if (map.FlagRush) sites[i].Name = i == 0 ? "the Orange zone" : "the Teal zone";
-                SiteMarker(root, sites[i], map.FlagRush ? TeamInfo.Color(i == 0 ? Team.Orange : Team.Teal) : SiteMark);
+                if (!map.DyeRaid) SiteMarker(root, sites[i], map.FlagRush ? TeamInfo.Color(i == 0 ? Team.Orange : Team.Teal) : SiteMark);
             }
             map.SiteA = sites[0];
             map.SiteB = sites[1];
@@ -310,7 +316,7 @@ namespace WaterWars
             while (map.DefenderSpawns.Count < Tuning.TeamSize) map.DefenderSpawns.Add(defend);
             map.AttackerFacing = YawToward(attack, sitesMid);
             map.DefenderFacing = YawToward(defend, attack);
-            if (map.FlagRush)
+            if (map.FlagRush || map.DyeRaid)
             {
                 // Both crews start facing the flag in the middle.
                 map.FlagSpot = W(def.Flag);

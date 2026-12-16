@@ -23,7 +23,7 @@ namespace WaterWars
         public int MoveX, MoveZ;     // -1, 0 or 1: strafe left/right, back/forward
         public bool Crouch, Walk, Interact, Fire, Aim;
         public bool MenuOpen;        // a menu is up: stand still and do nothing
-        public byte Jump, FirePress, Reload, SwitchMain, SwitchSide, Ability, Ultimate, Balloon, HeroAction, AltFire, Drop;
+        public byte Jump, FirePress, Reload, SwitchMain, SwitchSide, Ability, Ultimate, Balloon, HeroAction, AltFire, Drop, Nozzle;
         public byte TeleportAck;     // the last "you were moved" number this computer has seen from the host
 
         public void Write(NetWriter w)
@@ -34,7 +34,7 @@ namespace WaterWars
             w.SByte(MoveZ);
             w.Byte((Crouch ? 1 : 0) | (Walk ? 2 : 0) | (Interact ? 4 : 0) | (Fire ? 8 : 0) | (Aim ? 16 : 0) | (MenuOpen ? 32 : 0));
             w.Byte(Jump); w.Byte(FirePress); w.Byte(Reload); w.Byte(SwitchMain); w.Byte(SwitchSide);
-            w.Byte(Ability); w.Byte(Ultimate); w.Byte(Balloon); w.Byte(HeroAction); w.Byte(AltFire); w.Byte(Drop);
+            w.Byte(Ability); w.Byte(Ultimate); w.Byte(Balloon); w.Byte(HeroAction); w.Byte(AltFire); w.Byte(Drop); w.Byte(Nozzle);
             w.Byte(TeleportAck);
         }
 
@@ -51,7 +51,7 @@ namespace WaterWars
             i.Jump = (byte)r.Byte(); i.FirePress = (byte)r.Byte(); i.Reload = (byte)r.Byte();
             i.SwitchMain = (byte)r.Byte(); i.SwitchSide = (byte)r.Byte();
             i.Ability = (byte)r.Byte(); i.Ultimate = (byte)r.Byte(); i.Balloon = (byte)r.Byte();
-            i.HeroAction = (byte)r.Byte(); i.AltFire = (byte)r.Byte(); i.Drop = (byte)r.Byte();
+            i.HeroAction = (byte)r.Byte(); i.AltFire = (byte)r.Byte(); i.Drop = (byte)r.Byte(); i.Nozzle = (byte)r.Byte();
             i.TeleportAck = (byte)r.Byte();
             return i;
         }
@@ -65,6 +65,13 @@ namespace WaterWars
         {
             var last = seen;
             seen = input;
+            // Dye Raid [Z]: in the allowance phase or while waiting to come back, pick how much
+            // dye to carry; in a round, swap the nozzle between clear and dye.
+            if (input.Nozzle != last.Nozzle && rm.DyeRaid)
+            {
+                if (rm.Phase == Phase.Buy || !kid.Alive) kid.CycleDyeSplit();
+                else if (rm.Phase == Phase.Play) kid.SwapNozzle();
+            }
             if (!kid.Alive) return;
             if (input.MenuOpen) { kid.WantsInteract = false; kid.Move(Vector3.zero, 0f, false); return; }
 

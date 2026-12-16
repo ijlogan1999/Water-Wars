@@ -53,6 +53,7 @@ namespace WaterWars
             public Vector3 Normal;    // which way the surface it touched is facing
             public HitZone Zone;      // non-null if it touched a kid's body part
             public Soakable Thing;    // non-null if it touched a hero gadget (butler, fan, Jenny, Toy Wall)
+            public DyeTarget Target;  // non-null if it touched a Dye Raid goal (the laundry, a bucket)
         }
 
         /// Trace a line and find the first thing that counts, skipping the shooter's own body
@@ -84,25 +85,34 @@ namespace WaterWars
                 result.Normal = h.normal;
                 result.Zone = zone;
                 result.Thing = thing;
+                result.Target = zone == null ? h.collider.GetComponent<DyeTarget>() : null;
             }
             return result;
         }
 
         /// Wet a kid if they're on the other crew. Returns true if soak was applied.
-        public static bool Soak(Kid shooter, HitZone zone, float baseSoak, float traveled, float range, float falloffStart)
+        /// How much a shot still soaks after flying this far (1 up to FalloffStart, fading to
+        /// Tuning.SoakAtMaxRange at the toy's max range).
+        public static float DistanceFactor(float traveled, float range, float falloffStart)
+        {
+            if (traveled <= falloffStart) return 1f;
+            return Mathf.Lerp(1f, Tuning.SoakAtMaxRange, Mathf.InverseLerp(falloffStart, Mathf.Max(range, falloffStart + 0.1f), traveled));
+        }
+
+        public static bool Soak(Kid shooter, HitZone zone, float baseSoak, float traveled, float range, float falloffStart, bool dye = false)
         {
             var victim = zone.Owner;
             if (victim.IsOut || (shooter != null && victim.Team == shooter.Team)) return false;
             float amount = baseSoak * zone.Multiplier;
+            if (dye) amount *= Tuning.DyeSoakFactor;   // Dye Raid: dye is weaker in a fight
             // Far shots lose punch, smoothly: full soak up to FalloffStart, then fading to
             // Tuning.SoakAtMaxRange at the toy's max range.
-            if (traveled > falloffStart)
-                amount *= Mathf.Lerp(1f, Tuning.SoakAtMaxRange, Mathf.InverseLerp(falloffStart, Mathf.Max(range, falloffStart + 0.1f), traveled));
-            victim.TakeSoak(amount, shooter, shooter != null ? shooter.transform.position : zone.transform.position);
+            amount *= DistanceFactor(traveled, range, falloffStart);
+            victim.TakeSoak(amount, shooter, shooter != null ? shooter.transform.position : zone.transform.position, dye);
             Hud.HitMarkerFor(shooter, zone.Zone == HitZoneType.Head, amount, zone.transform.position, victim.IsOut);
             // A big splash on whoever got hit, so everyone can see the hit land.
             Vector3 back = shooter != null ? (shooter.transform.position - victim.transform.position).normalized : Vector3.up;
-            Splash(zone.transform.position, WaterColor, 10, 2.5f, back);
+            Splash(zone.transform.position, dye && shooter != null ? TeamInfo.Color(shooter.Team) : WaterColor, 10, 2.5f, back);
             if (shooter != null && shooter.Kit != null) shooter.Kit.OnShotHit(victim, zone.Zone == HitZoneType.Head);
             return true;
         }
@@ -113,8 +123,13 @@ namespace WaterWars
         /// the toy in their hands, and the two meet a few meters out.
         public static WaterGlob LaunchToyShot(Kid shooter, Vector3 eye, Vector3 dir, ToyDef toy)
         {
-            var go = Shapes.Blob("Water", eye, toy.WaterSize, Shapes.WaterMat(WaterLook));
+            // Dye Raid: with the dye nozzle on, the water is your crew's color.
+            bool dye = shooter != null && shooter.DyeLoaded;
+            Color look = dye ? DyeLook(shooter.Team) : WaterLook;
+            var go = Shapes.Blob("Water", eye, toy.WaterSize, Shapes.WaterMat(look));
             var glob = go.AddComponent<WaterGlob>();
+            glob.Dye = dye;
+            glob.Look = look;
             glob.Shooter = shooter;
             glob.Velocity = dir * toy.FlightSpeed;
             glob.Gravity = toy.FlightGravity;
@@ -125,6 +140,9 @@ namespace WaterWars
             glob.Begin();
             return glob;
         }
+
+        /// A crew's dye, as flying water.
+        public static Color DyeLook(Team t) { var c = TeamInfo.Color(t); return new Color(c.r, c.g, c.b, 0.85f); }
 
         /// Where a kid's toy is, compared to their eye. Water is drawn starting from here.
         public static Vector3 MuzzleOffset(Kid shooter)
@@ -142,6 +160,7 @@ namespace WaterWars
             Vector3 end = c.Hit ? c.Point : origin + dir * toy.Range;
             if (c.Zone != null) Soak(shooter, c.Zone, toy.SoakPerHit, Vector3.Distance(origin, end), toy.Range, toy.FalloffStart);
             else if (c.Thing != null) c.Thing.TakeSoak(toy.SoakPerHit, shooter);
+            else if (c.Target != null) c.Target.Objective.TakeWater(toy.SoakPerHit, shooter, shooter != null && shooter.DyeLoaded, c.Target.Part);
             if (c.Hit) Splash(end, WaterColor, toy.Pellets > 1 ? 2 : 5, 2f, c.Normal);
             if (c.Hit && c.Zone == null && c.Thing == null) WetSpot.Add(end, c.Normal, 0.3f);
 
@@ -259,6 +278,8 @@ namespace WaterWars
         public float SplashRadius; // > 0 means it's a balloon that bursts in an area
         public float Tail;         // seconds of stream trailing behind it. 0 = just a blob.
         public System.Action<Vector3> OnBurst;  // extra effects where it lands (hot sauce, stink bombs)
+        public bool Dye;                        // Dye Raid: crew-colored dye, not clear water
+        public Color Look = WaterShots.WaterLook;   // the color it's drawn in
 
         /// Online, on a computer that joined a game: this blob is only a picture of one the
         /// host is flying for real. It flies the same way but never soaks anyone.
@@ -304,7 +325,7 @@ namespace WaterWars
                 line.sharedMaterial = Shapes.LineMat();
                 line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 line.receiveShadows = false;
-                var c = WaterShots.WaterColor;
+                var c = Look;
                 line.startColor = new Color(c.r, c.g, c.b, 0.3f);   // the old end of the stream is fainter
                 line.endColor = new Color(c.r, c.g, c.b, 0.85f);
                 Draw();
@@ -384,7 +405,7 @@ namespace WaterWars
 
         void Land(WaterShots.Contact c)
         {
-            bool world = c.Zone == null && c.Thing == null;   // a wall, the ground, a car...
+            bool world = c.Zone == null && c.Thing == null && c.Target == null;   // a wall, the ground, a car...
             if (world && SplashRadius > 0f) WetSpot.Add(c.Point, c.Normal, 2.6f);
             else if (world && Tail > 0f) WetSpot.Add(c.Point, c.Normal, 0.16f + size * 2.2f);
 
@@ -398,10 +419,12 @@ namespace WaterWars
                 }
                 else
                 {
-                    if (c.Zone != null && SoakPerHit > 0f) WaterShots.Soak(Shooter, c.Zone, SoakPerHit, traveled, Range, FalloffStart);
+                    if (c.Zone != null && SoakPerHit > 0f) WaterShots.Soak(Shooter, c.Zone, SoakPerHit, traveled, Range, FalloffStart, Dye);
                     else if (c.Thing != null && SoakPerHit > 0f) c.Thing.TakeSoak(SoakPerHit, Shooter);
+                    else if (c.Target != null && SoakPerHit > 0f)
+                        c.Target.Objective.TakeWater(SoakPerHit * WaterShots.DistanceFactor(traveled, Range, FalloffStart), Shooter, Dye, c.Target.Part);
                     // Fast water splashes harder.
-                    WaterShots.Splash(c.Point, WaterShots.WaterColor, size > 0.15f ? 7 : 4, Mathf.Clamp(speed * 0.045f, 1.4f, 4f), c.Normal);
+                    WaterShots.Splash(c.Point, Dye ? new Color(Look.r, Look.g, Look.b, 1f) : WaterShots.WaterColor, size > 0.15f ? 7 : 4, Mathf.Clamp(speed * 0.045f, 1.4f, 4f), c.Normal);
                 }
             }
             Finish();

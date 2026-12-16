@@ -48,7 +48,7 @@ namespace WaterWars
     {
         /// Both computers must run the same version of the game. Raise this number whenever
         /// what is sent over the network changes, so mismatched copies refuse politely.
-        public const int Protocol = 3;   // 3: hit direction in each kid's snapshot
+        public const int Protocol = 4;   // 3: hit direction; 4: Dye Raid
         public const float SendRate = 30f;        // snapshots per second, host to joiners
         const float InputRate = 60f;              // inputs per second, joiner to host
         const float SilenceLimit = 12f;           // seconds of nothing before we call it a lost connection
@@ -713,9 +713,10 @@ namespace WaterWars
                         float tail = r.Float(), falloff = r.Float(), splashRadius = r.Float();
                         Color color = r.Color();
                         if (r.Bad) break;
-                        var go = tail > 0f ? Shapes.Blob("Water", at, size, Shapes.WaterMat(WaterShots.WaterLook))
+                        var go = tail > 0f ? Shapes.Blob("Water", at, size, Shapes.WaterMat(color))
                                            : Shapes.Ball("Water", at, size, color, null);
                         var glob = go.AddComponent<WaterGlob>();
+                        if (tail > 0f) glob.Look = color;   // clear water, or a crew's dye
                         glob.Tail = tail;
                         glob.FalloffStart = falloff;
                         glob.SplashRadius = splashRadius;

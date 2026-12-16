@@ -91,6 +91,18 @@ namespace WaterWars
         public int AbilityCharges;
         public int Balloons;                  // water balloons [F]
         public int UltPoints;
+
+        // ---- Dye Raid: water tank, nozzle, lives ---------------------------
+        public float ClearTank, DyeTank;        // backpack water left (out of Tuning.TankUnits)
+        public bool DyeLoaded;                  // nozzle set to dye (Z swaps)
+        public int DyeSplit = Tuning.DefaultDyeSplit;   // how much dye you take from spawn
+        public float DyeSoak;                   // how much of your Soak is the other crew's dye
+        public int LivesLeft;
+        public float RespawnAt = -1f;           // when you're back in (-1 = not coming back this round)
+        bool swapping;                          // the current "reload" is a nozzle swap
+        static bool UsesTanks { get { var rm = RoundManager.Instance; return rm != null && rm.DyeRaid; } }
+        /// Dye Raid: how much tank water one shot of this toy costs.
+        public static float UnitsPerShot(ToyDef def) { return Tuning.UnitsPerMagazine / Mathf.Max(1, def.TankShots); }
         public bool UltReady { get { return Hero != null && UltPoints >= Hero.UltCost; } }
         ToyDef HeroSidearm { get { return Kit != null ? Kit.Sidearm : ToyDef.SquirtPistol; } }
         public ToyState Current { get { return UsingPrimary && Primary != null ? Primary : Sidearm; } }
@@ -317,7 +329,14 @@ namespace WaterWars
             DryOff();
             if (reloadingToy != null && Time.time >= reloadDoneTime)
             {
-                reloadingToy.Ammo = reloadingToy.Def.TankShots;
+                if (!UsesTanks) reloadingToy.Ammo = reloadingToy.Def.TankShots;
+                else
+                {
+                    // Dye Raid: the toy fills from your backpack tank (clear or dye, whichever is loaded).
+                    FillFromTank(reloadingToy);
+                    if (swapping) FillFromTank(reloadingToy == Sidearm ? Primary : Sidearm);
+                }
+                swapping = false;
                 reloadingToy = null;
             }
             // Finish a burst that's in progress.
@@ -528,6 +547,16 @@ namespace WaterWars
         {
             var toy = Current;
             if (Reloading || toy.Ammo >= toy.Def.TankShots || !Alive) return;
+            if (UsesTanks && (DyeLoaded ? DyeTank : ClearTank) < UnitsPerShot(toy.Def) - 0.001f)
+            {
+                if (Time.time > nextEmptyToast)
+                {
+                    nextEmptyToast = Time.time + 2f;
+                    Hud.ToastFor(this, DyeLoaded ? "Out of DYE. Refill in your spawn, or press Z for clear water."
+                                                 : "Out of clear water! Hold E at a spigot, or go back to spawn.");
+                }
+                return;
+            }
             reloadingToy = toy;
             reloadDuration = toy.Def.ReloadSeconds / (Kit != null ? Kit.ReloadFactor : 1f);
             reloadDoneTime = Time.time + reloadDuration;
@@ -537,6 +566,73 @@ namespace WaterWars
         // Hero: picking one, ability [Q], ultimate [X], extras [V] / right-click,
         // water balloons [F]
         // =====================================================================
+        float nextEmptyToast;
+
+        void FillFromTank(ToyState toy)
+        {
+            if (toy == null) return;
+            float unit = UnitsPerShot(toy.Def);
+            int want = toy.Def.TankShots - toy.Ammo;
+            int can = Mathf.Min(want, Mathf.FloorToInt(((DyeLoaded ? DyeTank : ClearTank) + 0.001f) / unit));
+            if (can <= 0) return;
+            if (DyeLoaded) DyeTank = Mathf.Max(0f, DyeTank - can * unit); else ClearTank = Mathf.Max(0f, ClearTank - can * unit);
+            toy.Ammo += can;
+        }
+
+        /// Dye Raid [Z]: swap the nozzle between clear water and dye. What's in your toys goes
+        /// back into the tank and they refill with the other water.
+        public void SwapNozzle()
+        {
+            if (!UsesTanks || !Alive) return;
+            foreach (var toy in new[] { Sidearm, Primary })
+            {
+                if (toy == null) continue;
+                float back = toy.Ammo * UnitsPerShot(toy.Def);
+                if (DyeLoaded) DyeTank += back; else ClearTank += back;
+                toy.Ammo = 0;
+            }
+            DyeLoaded = !DyeLoaded;
+            burstLeft = 0;
+            swapping = true;
+            reloadingToy = Current;
+            reloadDuration = Tuning.NozzleSwapSeconds;
+            reloadDoneTime = Time.time + reloadDuration;
+            Hud.ToastFor(this, DyeLoaded ? "DYE loaded: for goals (weak in fights)" : "CLEAR water loaded: for fighting");
+        }
+
+        /// Dye Raid [Z during the allowance phase, or while waiting to come back]: pick how much dye to carry.
+        public void CycleDyeSplit()
+        {
+            int i = System.Array.IndexOf(Tuning.DyeSplits, DyeSplit);
+            DyeSplit = Tuning.DyeSplits[(i + 1) % Tuning.DyeSplits.Length];
+        }
+
+        /// Dye Raid: back in the game at your spawn after being soaked (a life used).
+        public void Respawn(Vector3 spawn, float yaw)
+        {
+            IsOut = false;
+            Soak = 0f;
+            DyeSoak = 0f;
+            LastAttacker = null;
+            WantsInteract = false;
+            reloadingToy = null;
+            swapping = false;
+            burstLeft = 0;
+            Zoomed = false;
+            dashUntil = 0f;
+            knockVelocity = Vector3.zero;
+            revealUntil = blindUntil = disorientUntil = rattleUntil = laughUntil = slowUntil = shieldUntil = 0f;
+            if (Primary != null) Primary.Ammo = Primary.Def.TankShots;
+            Sidearm.Ammo = Sidearm.Def.TankShots;
+            UsingPrimary = Primary != null;
+            RefreshWetLook();
+            Model.localScale = Vector3.one;
+            Crouching = true; SetCrouch(false);
+            foreach (var z in zones) z.GetComponent<Collider>().enabled = true;
+            Controller.enabled = true;
+            Teleport(spawn, yaw);
+        }
+
         public void SetHero(HeroDef hero)
         {
             Hero = hero;
@@ -614,14 +710,14 @@ namespace WaterWars
         // =====================================================================
 
         /// Add soak. Towels absorb it first. At 100 the RoundManager sends you to the curb.
-        public void TakeSoak(float amount, Kid attacker, Vector3 fromPosition)
+        public void TakeSoak(float amount, Kid attacker, Vector3 fromPosition, bool dye = false)
         {
             if (IsOut || amount <= 0f) return;
             // Darling's Look at Me!: enemy water meant for a teammate goes to her instead.
             if (attacker != null && attacker.Team != Team)
             {
                 var guard = DarlingKit.GuardFor(this);
-                if (guard != null) { guard.TakeSoak(amount, attacker, fromPosition); return; }
+                if (guard != null) { guard.TakeSoak(amount, attacker, fromPosition, dye); return; }
             }
             if (Kit != null) amount = Kit.ModifyIncoming(amount, attacker);
             if (amount <= 0f) return;
@@ -632,7 +728,9 @@ namespace WaterWars
             LastHitFrom = fromPosition;
             LastAttacker = attacker;
             if (amount <= 0f) return;
+            float before = Soak;
             Soak = Mathf.Min(MaxSoak, Soak + amount);
+            if (dye) DyeSoak = Mathf.Min(Soak, DyeSoak + (Soak - before));
             if (IsPlayer) GameAudio.HitOnYou(amount, Soak >= MaxSoak);
             if (Kit != null) Kit.OnSoakTaken(amount);
             RefreshWetLook();
@@ -664,7 +762,9 @@ namespace WaterWars
         public void Dry(float amount)
         {
             if (IsOut) return;
+            float before = Soak;
             Soak = Mathf.Max(0f, Soak - amount);
+            DyeSoak *= Soak / Mathf.Max(0.001f, before);
             RefreshWetLook();
         }
 
@@ -705,7 +805,9 @@ namespace WaterWars
             if (Time.time - LastHitTime < Tuning.DryAfterSeconds) return;
             float floor = StageStart(StageOf(Soak));
             if (Soak <= floor) return;
+            float before = Soak;
             Soak = Mathf.Max(floor, Soak - Tuning.DryPerSecond * Time.deltaTime);
+            DyeSoak *= Soak / Mathf.Max(0.001f, before);
             RefreshWetLook();
         }
 
@@ -715,6 +817,9 @@ namespace WaterWars
             // can see who's nearly out, even from far away.
             float wet = WetStage / 3f;
             Color soaked = new Color(0.12f, 0.2f, 0.45f);
+            // Dye Raid: the other crew's dye shows on you in their color.
+            if (Soak > 0.01f && DyeSoak > 0.01f)
+                soaked = Color.Lerp(soaked, TeamInfo.Color(TeamInfo.Other(Team)) * 0.85f, Mathf.Clamp01(DyeSoak / Soak) * 0.9f);
             for (int i = 0; i < wetRenderers.Length; i++)
             {
                 var m = wetRenderers[i].sharedMaterial;
@@ -763,6 +868,9 @@ namespace WaterWars
             reloadingToy = null;
             IsOut = false;
             Soak = 0f;
+            DyeSoak = 0f;
+            DyeLoaded = false;
+            swapping = false;
             LastAttacker = null;
             WantsInteract = false;
             RefreshWetLook();
@@ -830,6 +938,14 @@ namespace WaterWars
             w.SByte(NetIds.HeroId(PickedHero));
             w.Byte(TeleportCount & 255);
             w.Vec(LastHitFrom);   // where the last hit came from (the hit-direction marker)
+            // Dye Raid
+            w.UShort(Mathf.RoundToInt(ClearTank * 10f));
+            w.UShort(Mathf.RoundToInt(DyeTank * 10f));
+            w.UShort(Mathf.RoundToInt(DyeSoak * 10f));
+            w.Byte((DyeLoaded ? 1 : 0));
+            w.Byte(DyeSplit);
+            w.Byte(LivesLeft);
+            w.Unit(RespawnAt > 0f ? RespawnAt - Time.time : 0f, 25.5f);
         }
 
         // Where the host last said this kid is. We glide there over one packet's time.
@@ -849,8 +965,15 @@ namespace WaterWars
             float reload = r.Unit(1f), blind = r.Unit(2f), speed = r.Unit(25.5f), sinceHit = r.Unit(2.55f);
             int heroId = r.SByte(), pickedId = r.SByte(), teleports = r.Byte();
             Vector3 hitFrom = r.Vec();
+            float clearTank = r.UShort() / 10f, dyeTank = r.UShort() / 10f, dyeSoak = r.UShort() / 10f;
+            int dyeFlags = r.Byte(), split = r.Byte(), lives = r.Byte();
+            float respawnIn = r.Unit(25.5f);
             if (r.Bad) return;
             LastHitFrom = hitFrom;
+            ClearTank = clearTank; DyeTank = dyeTank; DyeLoaded = (dyeFlags & 1) != 0;
+            DyeSplit = split; LivesLeft = lives;
+            RespawnAt = respawnIn > 0.01f ? Time.time + respawnIn : -1f;
+            if (!Mathf.Approximately(dyeSoak, DyeSoak)) { DyeSoak = dyeSoak; RefreshWetLook(); }
 
             bool isOut = (flags & 1) != 0, crouch = (flags & 2) != 0;
 

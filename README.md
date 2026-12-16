@@ -76,6 +76,7 @@ screen.
 | V | Hero action (the Bully's shove, the Twins' switch) |
 | E (hold) | Plant the Big One (attackers) or disarm it (defenders) |
 | G | Drop the Big One for a teammate |
+| Z | Dye Raid: swap your nozzle between clear water and dye. In the allowance phase (or while waiting to come back): pick how much dye to carry |
 | B | Buy menu ("Lemonade Stand"), during the allowance phase |
 | Enter | Skip the rest of the allowance phase |
 | Tab | Scoreboard |
@@ -84,6 +85,23 @@ screen.
 | [ and ] | Mouse sensitivity down / up |
 
 ## 5. What's in the prototype
+
+* **Dye Raid (the main mode now).** Both crews attack at the same time. Each
+  crew has 3 goals in the OTHER crew's half, and the first crew to finish 2
+  wins the round (first to 5 rounds wins the match):
+  1. **Soak It:** hose their laundry line with your crew's dye until it's
+     all your color. They can rinse it with clear water.
+  2. **Targets:** fill the 4 buckets on posts with dye until they tip over.
+  3. **Tag Out:** soak out 4 of them while they're mostly your color.
+
+  Your backpack holds 100 water. Press **Z** while shopping to pick how much
+  of it is dye (0, 25, 50 or 75). Dye only soaks kids half as much, so carry
+  too much and you lose fights; too little and you can't do goals. In a round,
+  **Z** swaps your nozzle. Clear water refills at spigots (hold **E**), dye only
+  in your own spawn, from your crew's barrel (250 per round, shared). You get
+  **2 lives** a round: soaked once, you're back in your spawn after 6 seconds.
+  It plays on Juniper Green. Every number is in `Tuning.cs` under "Dye Raid".
+  To go back to Big Splash, set `Mode = GameMode.BigSplash` in `Tuning.cs`.
 
 * **Maps:** one big neighborhood, **Maple Park**: about 110 houses on a grid
   of streets, the Willow Ct cul-de-sac, Maple Park (pavilion, playground,

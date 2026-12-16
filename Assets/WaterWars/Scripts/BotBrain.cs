@@ -75,6 +75,15 @@ namespace WaterWars
             while (kid.Money >= 6 && rm.Buy(kid, ShopItem.Balloon)) { }
 
             if (rm.FlagRush) { mySite = null; return; }   // jobs are handed out when someone grabs the flag
+            if (rm.DyeRaid)
+            {
+                // Dye Raid: two kids guard home (clear water only), three go after goals with dye.
+                crewIndex = rm.Kids.FindAll(k => k.Team == kid.Team).IndexOf(kid);
+                guard = crewIndex < 2;
+                kid.DyeSplit = guard ? 0 : 50;
+                mySite = null;
+                return;
+            }
             if (kid.Team == rm.Defenders)
             {
                 // Split up: the first few go to A, the rest to B.
@@ -238,6 +247,9 @@ namespace WaterWars
             kid.Move(Vector3.zero, 0f, false);
             if (kid.Primary != null && !kid.UsingPrimary) kid.SwitchTo(true);
             kid.Zoomed = kid.Current.Def.ZoomFov > 0f;
+            // Dye Raid: fight with clear water (dye only soaks half), if there's any left.
+            if (RoundManager.Instance.DyeRaid && kid.DyeLoaded && !kid.Reloading && kid.ClearTank >= Kid.UnitsPerShot(kid.Current.Def))
+                kid.SwapNozzle();
 
             Vector3 eye = kid.Eye.position;
             Vector3 aimPoint = target.transform.position + Vector3.up * (target.Crouching ? 0.8f : 1.15f);
@@ -281,6 +293,116 @@ namespace WaterWars
             if (root < 0f || x < 0.01f) return d.normalized;
             float angle = Mathf.Atan((v2 - Mathf.Sqrt(root)) / (gravity * x));
             return (flat.normalized * Mathf.Cos(angle) + Vector3.up * Mathf.Sin(angle)).normalized;
+        }
+
+        // ---- Dye Raid -----------------------------------------------------------
+        bool guard;       // stays home and protects our half
+        int crewIndex;
+
+        void DoDyeJob(RoundManager rm)
+        {
+            var dye = rm.Dye;
+            Team other = TeamInfo.Other(kid.Team);
+            float unit = Kid.UnitsPerShot(kid.Current.Def);
+            bool dry = kid.Current.Ammo == 0 && !kid.Reloading;
+
+            // Out of clear water and no dye job to do: top up at the nearest spigot.
+            if (dry && !kid.DyeLoaded && kid.ClearTank < unit)
+            {
+                Vector3 sp = Nearest(dye.Spigots, transform.position);
+                if (Arrive(sp, Tuning.SpigotReach * 0.6f)) { kid.WantsInteract = true; StandAndLookAround(); }
+                return;
+            }
+
+            if (guard)
+            {
+                if (kid.DyeLoaded && !kid.Reloading) kid.SwapNozzle();
+                var home = dye.MostThreatenedHome(kid.Team);
+                if (home == null) home = dye.Goal(other, crewIndex == 0 ? ObjectiveKind.SoakIt : ObjectiveKind.Targets);
+                if (home == null) { StandAndLookAround(); return; }
+                // Rinse the laundry if they've started dyeing it.
+                if (home.Kind == ObjectiveKind.SoakIt && home.Progress > 0.02f && !home.Done)
+                {
+                    Vector3 spot = home.Center - home.Facing * 6f + SideOf(home) * (crewIndex == 0 ? 2.5f : -2.5f);
+                    if (Arrive(spot, 2.5f)) SquirtAt(home.AimPoint().Value, home);
+                    return;
+                }
+                Vector3 hold = home.Center - home.Facing * 5f + SideOf(home) * (crewIndex == 0 ? 4f : -4f);
+                if (Arrive(hold, 1.5f)) StandAndLookAround();
+                return;
+            }
+
+            // Attackers: go dye the goal the crew is working on.
+            var goal = dye.PlanFor(kid.Team);
+            bool haveDye = kid.DyeTank >= unit || (kid.DyeLoaded && kid.Current.Ammo > 0);
+            if (!haveDye)
+            {
+                // No dye left: back to spawn to refill (if the barrel has any), else go hunting with clear water.
+                if (dye.Barrel[(int)kid.Team] >= 5f && kid.DyeSplit > 0)
+                {
+                    if (Arrive(dye.SpawnCenter(kid.Team), 3f)) StandAndLookAround();
+                    return;
+                }
+                goal = null;
+            }
+            if (goal == null)
+            {
+                // Both place-goals done (or no dye): hunt for tag-outs in their half.
+                if (Arrive(Vector3.Lerp(dye.SpawnCenter(other), rm.Map.Center, 0.4f), 3f)) StandAndLookAround();
+                return;
+            }
+            Vector3? aim = goal.AimPoint();
+            if (aim == null) return;
+            Vector3 stand = goal.Center + goal.Facing * 8f + SideOf(goal) * ((crewIndex - 3) * 3f);
+            float d = Vector3.Distance(Flat(transform.position), Flat(goal.Center));
+            if (d < 14f && CanHit(aim.Value, goal))
+            {
+                if (!kid.DyeLoaded && !kid.Reloading) kid.SwapNozzle();
+                kid.Move(Vector3.zero, 0f, false);
+                SquirtAt(aim.Value, goal);
+                return;
+            }
+            Arrive(stand, 2f);
+        }
+
+        static Vector3 SideOf(DyeObjective o) { return Vector3.Cross(Vector3.up, o.Facing).normalized; }
+
+        static Vector3 Nearest(List<Vector3> spots, Vector3 from)
+        {
+            Vector3 best = from; float bd = float.MaxValue;
+            foreach (var p in spots) { float d = (p - from).sqrMagnitude; if (d < bd) { bd = d; best = p; } }
+            return best;
+        }
+
+        /// Walk toward a spot; true once there.
+        bool Arrive(Vector3 dest, float within)
+        {
+            Vector3 to = dest - transform.position;
+            if (new Vector2(to.x, to.z).magnitude <= within && Mathf.Abs(to.y) < 2f) return true;
+            WalkTo(dest);
+            return false;
+        }
+
+        bool CanHit(Vector3 point, DyeObjective goal)
+        {
+            Vector3 eye = kid.Eye.position, d = point - eye;
+            var c = WaterShots.Trace(eye, d.normalized, d.magnitude + 0.6f, kid);
+            return c.Target != null && c.Target.Objective == goal;
+        }
+
+        /// Turn toward a point and squirt it (goals: the laundry, a bucket).
+        void SquirtAt(Vector3 point, DyeObjective goal)
+        {
+            Vector3 eye = kid.Eye.position;
+            var toy = kid.Current.Def;
+            Vector3 dir = toy.Flies ? LobAim(eye, point, toy.FlightSpeed, toy.FlightGravity) : (point - eye).normalized;
+            Vector3 e = Quaternion.LookRotation(dir).eulerAngles;
+            float wantPitch = e.x > 180f ? e.x - 360f : e.x;
+            yaw = Mathf.MoveTowardsAngle(yaw, e.y, 300f * Time.deltaTime);
+            pitch = Mathf.MoveTowards(pitch, wantPitch, 300f * Time.deltaTime);
+            kid.SetLook(yaw, pitch);
+            if (Vector3.Angle(kid.AimDirection, dir) < 4f && kid.Current.Ammo > 0)
+                kid.TryFire(kid.AimDirection, Random.value < 0.35f);
         }
 
         // ---- Flag Rush ----------------------------------------------------------
@@ -375,6 +497,7 @@ namespace WaterWars
         void DoJob(RoundManager rm)
         {
             if (rm.FlagRush) { DoFlagJob(rm); return; }
+            if (rm.DyeRaid) { DoDyeJob(rm); return; }
             var big = rm.Big;
             Vector3 dest;
             bool interactWhenThere = false;
@@ -444,7 +567,7 @@ namespace WaterWars
                 nextLookAround = Time.time + Random.Range(1.5f, 3.5f);
                 // Mostly watch the direction enemies come from.
                 var rm = RoundManager.Instance;
-                float baseYaw = rm.FlagRush ? rm.Map.FacingOf(kid.Team) : kid.Team == rm.Defenders ? rm.Map.DefenderFacing : rm.Map.AttackerFacing;
+                float baseYaw = rm.TwoEnded ? rm.Map.FacingOf(kid.Team) : kid.Team == rm.Defenders ? rm.Map.DefenderFacing : rm.Map.AttackerFacing;
                 lookYawTarget = baseYaw + Random.Range(-70f, 70f);
             }
             yaw = Mathf.MoveTowardsAngle(yaw, lookYawTarget, 120f * Time.deltaTime);

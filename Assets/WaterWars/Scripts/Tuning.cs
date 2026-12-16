@@ -19,7 +19,10 @@ namespace WaterWars
         // for the rest of the round and carries it to the other crew's zone. It needs a
         // Flag Rush map (set MapChoice to 7, Juniper Green).
         // To switch, change the word after "GameMode." below.
-        public const GameMode Mode = GameMode.BigSplash;
+        // DyeRaid (the new main mode): both crews attack at once. Each crew has 3 goals in the
+        // other crew's half (soak the laundry, fill the buckets, tag out 4 kids with dye);
+        // first to 2 wins the round. It plays on the long two-ended maps (Juniper Green).
+        public const GameMode Mode = GameMode.DyeRaid;
 
         // ---- Real water ----------------------------------------------------
         // true  = every toy shoots real water that flies through the air: it takes a moment
@@ -62,6 +65,33 @@ namespace WaterWars
         public const bool DryWithinStage = true;   // false = no drying at all (the old way)
         public const float DryAfterSeconds = 3f;
         public const float DryPerSecond = 12f;
+
+        // ---- Dye Raid ---------------------------------------------------------
+        public const int DyeRoundsToWin = 5;          // first to 5 rounds wins the match
+        public const float DyeRoundSeconds = 180f;    // 3:00 per round
+        public const int LivesPerRound = 2;           // soaked on your first life: back in after a few seconds
+        public const float RespawnSeconds = 6f;
+        // Water: one backpack tank. You pick how much of it is dye before the round.
+        public const float TankUnits = 100f;
+        public static readonly int[] DyeSplits = { 0, 25, 50, 75 };   // choices for how much dye to carry
+        public const int DefaultDyeSplit = 25;
+        public const float UnitsPerMagazine = 25f;    // refilling a toy from empty uses this much of your tank
+        public const float NozzleSwapSeconds = 0.35f; // Z: switch between clear water and dye
+        public const float TeamDyeBarrel = 250f;      // dye each crew has to share per round
+        public const float DyeSoakFactor = 0.5f;      // dye soaks kids at half strength (clear water wins fights)
+        // Goals
+        public const float SoakItNeeds = 300f;        // soak (from dye) to fully soak the laundry
+        public const float RinseFactor = 0.35f;       // clear water from the other crew rinses it this much slower
+        public const float BucketNeeds = 45f;         // dye soak to fill one bucket
+        public const float BucketLeakPerSecond = 0.04f; // a half-full bucket nobody's hit for 4 s leaks
+        public const int TagOutsNeeded = 4;           // enemy lives to soak out while they're mostly your color
+        public const float ObjectiveDepth = 0.72f;    // how far toward the enemy spawn the goals sit (0 = your spawn, 1 = theirs)
+        public const float ObjectiveSpread = 0.55f;   // how far out to the sides (0 = middle, 1 = map edge)
+        // Refills
+        public const float SpigotPerSecond = 30f;     // hold E at a spigot: clear water
+        public const float SpigotReach = 2.2f;
+        public const float SpawnRefillPerSecond = 40f;
+        public const float SpawnRefillRadius = 9f;
 
         // ---- Flag Rush -----------------------------------------------------
         public const int PointsToWin = 11;          // 1 point for winning a round, 1 for grabbing the flag. First to 11.
