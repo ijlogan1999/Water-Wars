@@ -141,6 +141,7 @@ namespace WaterWars
     }
 
     /// One map: a piece of the neighborhood with spawns, two sites and closed-off edges.
+    /// A Flag Rush map also has a flag spot in the middle (see Flag).
     /// Or a "blueprint" map: one drawn from a blank page, built only from its Props
     /// (it lists no neighborhood lots, and that is how the game tells them apart).
     public class MapDef
@@ -153,10 +154,17 @@ namespace WaterWars
         public readonly Edge[] Edges;
         public readonly Prop[] Props;      // extra cover just for this map
         public readonly int[] LotIds, FenceIds;  // what to build (the map plus a ring of scenery around it)
+        // Flag Rush maps only: where the flag starts (the middle of the map). On these maps
+        // "Attackers" is where the Orange crew starts and "Defenders" where the Teal crew starts,
+        // Sites[0] is Orange's own plant zone and Sites[1] is Teal's.
+        public readonly Vector2 Flag;
+        public readonly bool HasFlag;
 
         public MapDef(string name, string note, string attackerStreet, float[] area, float[] attackers, float[] defenders,
-            SiteDef[] sites, Roadblock[] roadblocks, Edge[] edges, Prop[] props, int[] lots, int[] fences)
+            SiteDef[] sites, Roadblock[] roadblocks, Edge[] edges, Prop[] props, int[] lots, int[] fences, float[] flag = null)
         {
+            HasFlag = flag != null && flag.Length == 2;
+            if (HasFlag) Flag = LotRec.V(flag);
             Name = name; Note = note; AttackerStreet = attackerStreet;
             Area = LotRec.Pts(area);
             Attackers = LotRec.V(attackers); Defenders = LotRec.V(defenders);

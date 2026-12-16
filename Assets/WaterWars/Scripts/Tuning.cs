@@ -12,9 +12,24 @@ namespace WaterWars
 {
     public static class Tuning
     {
-        // ---- Match ---------------------------------------------------------
+        // ---- Game mode -----------------------------------------------------
+        // FlagRush (the main mode): a flag starts in the middle of the map. Whichever crew
+        // grabs it attacks for the rest of the round and carries it to the other crew's zone.
+        // It needs a Flag Rush map (one with a flag spot, like Juniper Green). On any other
+        // map the game plays BigSplash, the old plant-and-disarm mode.
+        public const GameMode Mode = GameMode.FlagRush;
+
+        // ---- Flag Rush -----------------------------------------------------
+        public const int PointsToWin = 11;          // 1 point for winning a round, 1 for grabbing the flag. First to 11.
+        public const float FlagRoundSeconds = 600f; // 10:00. No plant by then: the defenders win.
+        public const float FlagGrabSeconds = 6f;    // Hold E next to the flag this long to grab it (Ian: 5 to 10 s).
+        public const float FlagPlantSeconds = 7f;   // Hold E in the enemy zone this long to plant it (Ian: 5 to 10 s).
+        public const float FlagReach = 2.2f;        // How close you must stand to the flag to grab it.
+        // Getting hit by an enemy while grabbing or planting starts you over from zero.
+
+        // ---- Match (Big Splash) --------------------------------------------
         public const int TeamSize = 5;            // 5v5. You + 4 bot teammates vs 5 bots.
-        public const int RoundsToWin = 7;         // First to 7 rounds.
+        public const int RoundsToWin = 7;         // Big Splash: first to 7 rounds.
         public const int SwapSidesAfterRound = 6; // Teams switch attack/defend after round 6.
         // Which side YOU start on. true = you defend the sites first (attack after the swap),
         // false = you attack first.
@@ -23,16 +38,16 @@ namespace WaterWars
         // ---- Map -----------------------------------------------------------
         // Every match picks one of the Maple Park maps (see NeighborhoodData.Maps):
         //   1 Park Run, 2 Willow Court, 3 Schoolyard, 4 Creekside,
-        //   5 Pine St Backyards, 6 Hickory Corner.
-        // 0 = a random one each match. Set a number to always play that map.
-        public const int MapChoice = 2;   // Willow Court: the first map remade from a blank page (Tools/newmaps.py)
+        //   5 Pine St Backyards, 6 Hickory Corner, 7 Juniper Green (the Flag Rush map).
+        // 0 = a random one each match (in Flag Rush, a random Flag Rush map). Set a number to always play that map.
+        public const int MapChoice = 7;   // Juniper Green: the first Flag Rush map
         // Set this to true to switch to a different map every ROUND instead.
         public const bool NewMapEachRound = false;
 
         // ---- Round timers --------------------------------------------------
         public const float BuyPhaseSeconds = 30f;     // "Allowance phase". Press Enter to skip it.
         public const float SuddenDeathBuySeconds = 8f;
-        public const float RoundSeconds = 100f;       // 1:40 to plant before the Streetlights come on.
+        public const float RoundSeconds = 100f;       // Big Splash: 1:40 to plant before the Streetlights come on.
         public const float RoundOverSeconds = 5f;     // Pause between rounds.
 
         // ---- The Big One (plant / disarm) ----------------------------------

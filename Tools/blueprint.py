@@ -9,7 +9,8 @@
 #   ground you can walk on
 #     .  grass          ,  pavement        :  asphalt (street)      ;  dirt       s  sand
 #     1  where the attackers start         2  where the defenders start
-#     A  B  the middle of each site
+#     A  B  the middle of each site (on a Flag Rush map: A is the zone on the side of 1, B on the side of 2)
+#     F  where the flag starts, on a Flag Rush map (leave it out on a plant/defuse map)
 #     g  floor of an OPEN garage (draw 3 wide and 4 deep; a short end that touches
 #        ground you can walk on gets a door: the big door on the pavement side)
 #     ^ v < >  a treehouse; the arrow is the way its ramp runs out (keep 5 squares clear)
@@ -49,7 +50,8 @@ import numpy as np
 
 CELL = 2.0                        # meters per letter (MapBuilder.BlueprintCell)
 GROUND = {'.': None, ',': 0, ':': 1, ';': 2, 's': 3}  # paint number, None = grass
-MARKS = {'1': 'att', '2': 'dfn', 'A': 'A', 'B': 'B'}
+MARKS = {'1': 'att', '2': 'dfn', 'A': 'A', 'B': 'B', 'F': 'flag'}
+OPTIONAL = {'F'}                  # marks a drawing may leave out
 RAMP = {'>': 0, '^': 90, '<': 180, 'v': 270}
 HOUSES = {**{c: 8.8 for c in 'HIJK'}, **{c: 5.7 for c in 'hijk'}}
 HOUSE_DEEP = 8.0                  # a house on the map's edge is made at least this deep (meters), past the edge
@@ -114,6 +116,7 @@ def compile(bp, origin=(0.0, 0.0)):
         for c in range(Wn):
             if rows[r][c] in MARKS: where.setdefault(rows[r][c], []).append((c, r))
     for m in MARKS:
+        if m in OPTIONAL and not where.get(m): continue
         if len(where.get(m, [])) != 1: bad.append('needs exactly one %r, found %d' % (m, len(where.get(m, []))))
     for r in range(Hn):
         for c in range(Wn):
@@ -269,6 +272,7 @@ def compile(bp, origin=(0.0, 0.0)):
     ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]                         # counterclockwise
     pt = lambda m: list(mid(*where[m][0]))
     return dict(name=name, note=bp.get('note', ''), start=bp.get('start', ''), blueprint=True,
+                flag=pt('F') if 'F' in where else None,
                 area=[v for p in ring for v in p], att=pt('1'), dfn=pt('2'),
                 sites=[(bp['A'], 'Spot', -1, pt('A'), float(bp.get('radius', 8))), (bp['B'], 'Spot', -1, pt('B'), float(bp.get('radius', 8)))],
                 rbs=[], edges=[(list(a), list(b), 'Wall') for a, b in zip(ring, ring[1:] + ring[:1])],
@@ -390,11 +394,16 @@ def draw(bp, path, mp=None):
         if p[0] == 'treehouse':
             r = math.radians(p[3]); ax.add_patch(Rectangle((p[1] - 2.5, p[2] - 2.5), 5, 5, fc='#c49a6c', ec='#222', lw=0.5, alpha=.8))
             ax.plot([p[1] + math.cos(r) * 2.5, p[1] + math.cos(r) * 9.8], [p[2] + math.sin(r) * 2.5, p[2] + math.sin(r) * 9.8], color='#c49a6c', lw=4)
-    for k, col, lab in (('att', '#ff8a1f', 'ATTACKERS'), ('dfn', '#18b8b8', 'DEFENDERS')):
+    rush = mp.get('flag') is not None
+    if rush:   # Flag Rush: a crew on each side, the flag in the middle, each crew's own plant zone
+        ax.add_patch(Circle(mp['flag'], 1.6, fc='#ffd400', ec='k', zorder=7))
+        ax.text(mp['flag'][0], mp['flag'][1] - 3.2, 'FLAG', ha='center', va='center', fontsize=8, weight='bold', zorder=7)
+    for k, col, lab in (('att', '#ff8a1f', 'ORANGE CREW' if rush else 'ATTACKERS'), ('dfn', '#18b8b8', 'TEAL CREW' if rush else 'DEFENDERS')):
         ax.add_patch(Circle(mp[k], 2.2, fc=col, ec='k', zorder=5)); ax.text(mp[k][0], mp[k][1] - 4, lab, ha='center', va='center', fontsize=7, weight='bold', zorder=6)
-    for s, nm in zip(mp['sites'], 'AB'):
-        ax.add_patch(Circle(s[3], s[4], fc='#3d8cff', ec='#0d3d99', lw=1.5, alpha=.35, zorder=4))
-        ax.text(s[3][0], s[3][1], nm, fontsize=14, weight='bold', color='#0d3d99', ha='center', va='center', zorder=6)
+    for s, nm, own in zip(mp['sites'], 'AB', ('#ff8a1f', '#18b8b8')):
+        fc, ec = (own, '#333') if rush else ('#3d8cff', '#0d3d99')
+        ax.add_patch(Circle(s[3], s[4], fc=fc, ec=ec, lw=1.5, alpha=.3, zorder=4))
+        ax.text(s[3][0], s[3][1], nm + (' zone' if rush else ''), fontsize=12 if rush else 14, weight='bold', color=ec, ha='center', va='center', zorder=6)
     ax.set_xlim(0, Wn * CELL); ax.set_ylim(0, Hn * CELL); ax.set_aspect('equal')
     ax.set_xticks(np.arange(0, Wn * CELL + 1, 10)); ax.set_yticks(np.arange(0, Hn * CELL + 1, 10)); ax.tick_params(labelsize=6)
     ax.grid(color='k', alpha=.12, lw=0.4)
@@ -438,6 +447,19 @@ SPEC = [  # (what, how to read it from the ruler's numbers, lowest, highest)
     ('A to B, m', lambda m: m['runs'][('A', 'B')], 80, 110),
 ]
 
+# A Flag Rush map (one with an F) is long, not square (Ian, 2026-12-04: on a square map the
+# carrier ran from the flag to the zone too fast). Same rules for walls and views, but
+# its own size and runs. At run speed (5.5 m/s) 70-90 m from the flag to a zone is 13-16 s.
+# 1 and A are the Orange crew's street and zone, 2 and B the Teal crew's.
+FLAG_SPEC = [('floor, m2', lambda m: m['floor_m2'], 6500, 8000)] + SPEC[1:15] + [
+    ('Orange start to flag, m', lambda m: m['runs'][('att', 'flag')], 80, 100),
+    ('Teal start to flag, m', lambda m: m['runs'][('dfn', 'flag')], 80, 100),
+    ('flag to Orange zone (A), m', lambda m: m['runs'][('flag', 'A')], 70, 90),
+    ('flag to Teal zone (B), m', lambda m: m['runs'][('flag', 'B')], 70, 90),
+    ('Orange start to own zone, m', lambda m: m['runs'][('att', 'A')], 50, 75),
+    ('Teal start to own zone, m', lambda m: m['runs'][('dfn', 'B')], 50, 75),
+]
+
 
 def measure(mp):
     """The audit ruler's numbers for a compiled drawing."""
@@ -446,7 +468,14 @@ def measure(mp):
     from run_audit import keep_mask
     mask, res, pts, meta = O.our_mask(mp)
     mask = R.largest_part(mask)
-    return R.measure(mp['name'], mask, res, pts, keep_mask(mask, pts, res), see=meta['see'], heights=meta['heights'])
+    m = R.measure(mp['name'], mask, res, pts, keep_mask(mask, pts, res), see=meta['see'], heights=meta['heights'])
+    if mp.get('flag'):
+        # Flag Rush: also the runs to and from the flag (same grid as the other key points)
+        (ax, ay), (c, r) = mp['att'], pts['att']
+        fl = dict(pts, flag=(c + (mp['flag'][0] - ax) / res, r - (mp['flag'][1] - ay) / res))
+        m['runs'].update(R.run_distances(mask, fl, res))
+        m['flag_rush'] = True
+    return m
 
 
 def stepping_stones(mp):
@@ -484,9 +513,13 @@ def stepping_stones(mp):
 
 
 def report(m):
-    for what, f, lo, hi in SPEC:
+    for what, f, lo, hi in (FLAG_SPEC if m.get('flag_rush') else SPEC):
         v = f(m); print('  %-34s %7.1f   want %s   %s' % (what, v, ('%g to %g' % (lo, hi)) if hi < 1000 and lo > 0 else ('under %g' % hi if lo == 0 else 'over %g' % lo),
                                                          'ok' if lo <= v <= hi else '<-- off'))
+    if m.get('flag_rush'):
+        print('  (also: 30 m views median %.1f m; seconds at run speed: start to flag %.0f, flag to a zone %.0f)' % (
+            m['long_median'], m['runs'][('att', 'flag')] / 5.5, m['runs'][('flag', 'B')] / 5.5))
+        return
     print('  (also: 30 m views median %.1f m, rise if all walls were 3 m %.1f, attackers to defenders %.0f m, from attackers into A %d openings, B %d)' % (
         m['long_median'], m['rise3_mean'], m['runs'][('att', 'dfn')], m['entrances']['A'].get('att_count', 0), m['entrances']['B'].get('att_count', 0)))
 
