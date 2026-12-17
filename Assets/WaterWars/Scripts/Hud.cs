@@ -135,6 +135,7 @@ namespace WaterWars
             DrawPopups(pc != null ? pc.Cam : null);
             DrawWetOverlay(player);
             DrawScreenDrops(player);
+            DrawHitDirection(player, pc);
             DrawBlind(player);
             DrawTopBar(rm);
             DrawFeed(rm);
@@ -150,11 +151,16 @@ namespace WaterWars
                 DrawProgress(rm, player);
                 if (player.Hero == HeroDef.TattleTale) DrawEnemyUlts(rm);
             }
+            DrawFrameCounter();
+            if (rm.DyeRaid) DrawDyeRaid(rm, player, pc);
             if (Time.time < toastUntil) Label(new Rect(0, Screen.height * 0.67f, Screen.width, 40 * s), toast, center);
             else if (pc != null)
             {
                 string who = pc.Spectating != null ? "Watching " + pc.Spectating.DisplayName + " (click to switch)" : "Your whole crew is soaked";
-                Label(new Rect(0, Screen.height - 140 * s, Screen.width, 40 * s), "You're SOAKED! Sitting on the curb until next round.", mid);
+                string outText = "You're SOAKED! Sitting on the curb until next round.";
+                if (rm.DyeRaid && player.RespawnAt > 0f)
+                    outText = "SOAKED! Back in " + Mathf.CeilToInt(player.RespawnAt - Time.time) + "...   (Z: carry " + NextSplit(player) + " dye)";
+                Label(new Rect(0, Screen.height - 140 * s, Screen.width, 40 * s), outText, mid);
                 Label(new Rect(0, Screen.height - 95 * s, Screen.width, 30 * s), who, center);
             }
 
@@ -291,7 +297,7 @@ namespace WaterWars
                 var taker = rm.PickedBy(hero);
                 string label = hero.Name + "\n" + (taker == null ? hero.Class.ToString() : taker == rm.Player ? "YOUR PICK" : "taken by " + taker.DisplayName);
                 GUI.enabled = taker == null || taker == rm.Player;
-                if (GUI.Button(new Rect(r.x + 10 * s, r.y, r.width - 10 * s, r.height), label, btn)) rm.PickHero(rm.Player, hero);
+                if (PadNav.Button(new Rect(r.x + 10 * s, r.y, r.width - 10 * s, r.height), label, btn)) rm.PickHero(rm.Player, hero);
                 GUI.enabled = true;
                 if (r.Contains(Event.current.mousePosition)) hover = hero;
             }
@@ -345,6 +351,8 @@ namespace WaterWars
             else clock = "--";
             GUI.Label(new Rect(r.x, r.y - 6 * s, r.width, r.height), clock, mid);
             string sub = (rm.SuddenDeath ? "Sudden death" : "Round " + rm.Round) + "  |  You " + (rm.Player.Team == rm.Attackers ? "attack" : "defend");
+            if (rm.DyeRaid)
+                sub = "Round " + rm.Round + "  |  first to " + Tuning.DyeRoundsToWin + "  |  Dye Raid";
             if (rm.FlagRush)
                 sub = "Round " + rm.Round + "  |  first to " + Tuning.PointsToWin + "  |  " +
                       (!rm.RolesDecided ? "grab the flag!" : rm.Player.Team == rm.Attackers ? "you attack" : "you defend");
@@ -445,6 +453,14 @@ namespace WaterWars
             Fill(glass, Panel);
             float fill = k.Soak / k.MaxSoak;
             Fill(new Rect(glass.x, glass.yMax - h * fill, w, h * fill), Water);
+            // Stage lines at a third and two thirds, and the stage name, so you always know
+            // how close you are to being Soaked.
+            for (int i = 1; i <= 2; i++) Fill(new Rect(glass.x, glass.yMax - h * i / 3f - 1, w, Mathf.Max(2f, 2 * s)), new Color(1f, 1f, 1f, 0.8f));
+            int stage = k.WetStage;
+            Color stageColor = stage >= 3 ? new Color(1f, 0.4f, 0.3f) : stage == 2 ? new Color(1f, 0.85f, 0.3f) : Color.white;
+            var old = GUI.color; GUI.color = stageColor;
+            Label(new Rect(glass.x - 10 * s, glass.y - 30 * s, 220 * s, 30 * s), Kid.StageNames[stage], small);
+            GUI.color = old;
             Label(new Rect(glass.x - 20 * s, glass.y + h * 0.35f, w + 40 * s, 40 * s), Mathf.RoundToInt(k.Soak).ToString(), mid);
             Label(new Rect(glass.x - 10 * s, glass.yMax + 4 * s, 200 * s, 30 * s), "SOAK /" + Mathf.RoundToInt(k.MaxSoak), small);
             // Shields from teammates' heroes, stacked above the glass.
@@ -540,7 +556,8 @@ namespace WaterWars
         void DrawHints(RoundManager rm, Kid k)
         {
             string hint = null;
-            if (rm.Phase == Phase.Buy) hint = Net.IsClient ? "Allowance phase: press B to shop. The round starts when the timer ends (the host can press Enter)." : "Allowance phase: press B to shop. Press Enter to start the round now.";
+            if (rm.Phase == Phase.Buy && rm.DyeRaid) hint = "Allowance phase: B to shop, Z to pick how much DYE to carry (now " + k.DyeSplit + "). " + (Net.IsClient ? "" : "Enter starts the round.");
+            else if (rm.Phase == Phase.Buy) hint = Net.IsClient ? "Allowance phase: press B to shop. The round starts when the timer ends (the host can press Enter)." : "Allowance phase: press B to shop. Press Enter to start the round now.";
             else if (rm.Phase == Phase.Play && rm.FlagRush)
             {
                 var enemyZone = rm.RolesDecided ? rm.Map.ZoneOf(rm.Defenders) : null;
@@ -568,7 +585,7 @@ namespace WaterWars
             }
             if (hint != null) Label(new Rect(0, Screen.height * 0.62f, Screen.width, 40 * s), hint, center);
             // Which 3 houses this map uses (shown while shopping, and on the scoreboard).
-            if (rm.Phase == Phase.Buy) Label(new Rect(20 * s, 100 * s, 520 * s, 120 * s), rm.Map.Describe(), small);
+            if (rm.Phase == Phase.Buy && !rm.DyeRaid) Label(new Rect(20 * s, 100 * s, 520 * s, 120 * s), rm.Map.Describe(), small);
         }
 
         void DrawProgress(RoundManager rm, Kid k)
@@ -592,6 +609,124 @@ namespace WaterWars
         }
 
         // ---- Getting hit: blue edges, stronger the wetter you are -----------------
+        // ---- Dye Raid: goals, tank, lives ------------------------------------------
+        static int NextSplit(Kid k)
+        {
+            int i = System.Array.IndexOf(Tuning.DyeSplits, k.DyeSplit);
+            return Tuning.DyeSplits[(i + 1) % Tuning.DyeSplits.Length];
+        }
+
+        void DrawDyeRaid(RoundManager rm, Kid me, PlayerController pc)
+        {
+            var dye = rm.Dye;
+            Team mine = me.Team, theirs = TeamInfo.Other(mine);
+
+            // Goals panel, top left: yours, then theirs (what to stop).
+            float w = 330 * s, line = 26 * s;
+            var r = new Rect(16 * s, 96 * s, w, line * 9.4f);
+            Fill(r, Panel);
+            float y = r.y + 6 * s;
+            var head = new GUIStyle(small) { fontStyle = FontStyle.Bold };
+            head.normal.textColor = TeamInfo.Color(mine);
+            GUI.Label(new Rect(r.x + 10 * s, y, w, line), "YOUR GOALS  " + dye.DoneCount(mine) + "/2 to win", head); y += line;
+            y = GoalLines(dye, mine, r.x, y, line);
+            head.normal.textColor = TeamInfo.Color(theirs);
+            y += 4 * s;
+            GUI.Label(new Rect(r.x + 10 * s, y, w, line), "THEIRS (stop them)  " + dye.DoneCount(theirs) + "/2", head); y += line;
+            GoalLines(dye, theirs, r.x, y, line);
+
+            if (!me.Alive) return;
+
+            // Tank, next to the soak glass: clear and dye left, which one is loaded, lives.
+            float gx = 330 * s, gh = 200 * s, gy = Screen.height - gh - 40 * s;
+            TankBar(new Rect(gx, gy, 26 * s, gh), me.ClearTank, WaterShots.WaterColor, "CLEAR", !me.DyeLoaded);
+            TankBar(new Rect(gx + 70 * s, gy, 26 * s, gh), me.DyeTank, TeamInfo.Color(mine), "DYE", me.DyeLoaded);
+            Label(new Rect(gx - 10 * s, gy - 58 * s, 260 * s, 28 * s), "Lives: " + me.LivesLeft + "     Barrel: " + Mathf.RoundToInt(dye.Barrel[(int)mine]), small);
+            Label(new Rect(gx - 10 * s, gy - 32 * s, 260 * s, 28 * s), "Z: swap to " + (me.DyeLoaded ? "clear" : "dye"), small);
+
+            // Dye nozzle on: the crosshair gets a crew-colored ring so you always know.
+            if (me.DyeLoaded)
+            {
+                float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f, d = 22 * s, t = Mathf.Max(2f, 3 * s);
+                Color c = TeamInfo.Color(mine);
+                Fill(new Rect(cx - d, cy - d, d * 2, t), c); Fill(new Rect(cx - d, cy + d - t, d * 2, t), c);
+                Fill(new Rect(cx - d, cy - d, t, d * 2), c); Fill(new Rect(cx + d - t, cy - d, t, d * 2), c);
+            }
+
+            // Markers over goals and spigots.
+            var cam = pc != null ? pc.Cam : null;
+            if (cam == null) return;
+            foreach (var o in dye.Objectives)
+            {
+                bool yours = o.Owner == mine;
+                string text = o.Done ? (yours ? o.Name + " DONE" : o.Name + " (lost)") : yours ? o.Name.ToUpper() + " " + o.StatusText : "DEFEND " + o.Name + " " + o.StatusText;
+                Color col = TeamInfo.Color(o.Owner);
+                col.a = o.Done ? 0.5f : 0.9f;
+                Marker(cam, o.Center + Vector3.up * 4f, text, col, small, true);
+            }
+            foreach (var sp in dye.Spigots)
+                if (Vector3.Distance(sp, me.transform.position) < 30f)
+                    Marker(cam, sp + Vector3.up * 1.4f, Vector3.Distance(sp, me.transform.position) < Tuning.SpigotReach ? "Hold E: clear water" : "spigot",
+                           new Color(0.5f, 0.8f, 1f, 0.8f), small, true);
+        }
+
+        float GoalLines(DyeRaidRules dye, Team t, float x, float y, float line)
+        {
+            foreach (var o in dye.GoalsOf(t))
+            {
+                GUI.Label(new Rect(x + 22 * s, y, 300 * s, line), (o.Done ? "[x] " : "[  ] ") + o.Name + "  " + o.StatusText, small);
+                y += line;
+            }
+            int n = Mathf.Min(dye.TagOuts[(int)t], Tuning.TagOutsNeeded);
+            GUI.Label(new Rect(x + 22 * s, y, 300 * s, line), (dye.TagOutDone(t) ? "[x] " : "[  ] ") + "Tag Out  " + n + "/" + Tuning.TagOutsNeeded, small);
+            return y + line;
+        }
+
+        void TankBar(Rect r, float amount, Color c, string label, bool loaded)
+        {
+            Fill(new Rect(r.x - 3 * s, r.y - 3 * s, r.width + 6 * s, r.height + 6 * s), loaded ? Color.white : new Color(1f, 1f, 1f, 0.3f));
+            Fill(r, Panel);
+            float f = Mathf.Clamp01(amount / Tuning.TankUnits);
+            Fill(new Rect(r.x, r.yMax - r.height * f, r.width, r.height * f), c);
+            Label(new Rect(r.x - 20 * s, r.yMax + 4 * s, r.width + 50 * s, 26 * s), label + " " + Mathf.RoundToInt(amount), small);
+        }
+
+        /// Where the last hit came from: a curved marker around the crosshair pointing at it.
+        void DrawHitDirection(Kid k, PlayerController pc)
+        {
+            if (!k.Alive || pc == null || pc.Cam == null) return;
+            float age = Time.time - k.LastHitTime;
+            if (age > 1.2f || age < 0f) return;
+            Vector3 to = k.LastHitFrom - k.transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.5f) return;
+            Vector3 fwd = pc.Cam.transform.forward; fwd.y = 0f;
+            float angle = Vector3.SignedAngle(fwd, to, Vector3.up);   // 0 = in front, 90 = to your right
+            float a = Mathf.Clamp01(1.2f - age) * 0.9f;
+            float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f, r = 120 * s;
+            var old = GUI.matrix;
+            GUIUtility.RotateAroundPivot(angle, new Vector2(cx, cy));
+            for (int i = -2; i <= 2; i++)
+            {
+                float wdt = (5 - Mathf.Abs(i)) * 6 * s;
+                Fill(new Rect(cx - wdt * 0.5f, cy - r - i * i * 3 * s - 12 * s + Mathf.Abs(i) * 4 * s, wdt, 6 * s), new Color(1f, 0.45f, 0.2f, a));
+            }
+            GUI.matrix = old;
+        }
+
+        // F1 shows frames per second (to check the game stays smooth).
+        static bool showFps;
+        float fpsSmoothed;
+        int fpsToggledFrame = -1;
+        void DrawFrameCounter()
+        {
+            if (WWInput.Pressed(WWKey.F1) && fpsToggledFrame != Time.frameCount) { fpsToggledFrame = Time.frameCount; showFps = !showFps; }
+            if (!showFps) return;
+            if (Event.current.type == EventType.Repaint)
+                fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
+            Label(new Rect(Screen.width - 220 * s, 8 * s, 210 * s, 30 * s), Mathf.RoundToInt(fpsSmoothed) + " fps", smallRight);
+        }
+
         void DrawWetOverlay(Kid k)
         {
             if (!k.Alive) return;
@@ -615,6 +750,7 @@ namespace WaterWars
             // they'd cover your crosshair or when you're standing on that site.
             foreach (var site in rm.Map.Sites)
             {
+                if (rm.DyeRaid) break;   // Dye Raid shows its goals instead (DrawDyeRaid)
                 if (site.Contains(rm.Player.transform.position)) continue;
                 Marker(cam, site.Center + Vector3.up * 14f, site.Name, new Color(0.6f, 0.85f, 1f, 0.6f), small, true);
             }
@@ -692,7 +828,7 @@ namespace WaterWars
                     string text = toy.Name + "\n" + (toy.Cost == 0 ? "Free" : "$" + toy.Cost) + (ok ? "" : "  (" + why + ")");
                     var br = new Rect(x, y, colW, btnH);
                     GUI.enabled = ok;
-                    if (GUI.Button(br, text, btn)) rm.BuyToy(k, toy);
+                    if (PadNav.Button(br, text, btn)) rm.BuyToy(k, toy);
                     GUI.enabled = true;
                     if (br.Contains(Event.current.mousePosition)) hoveredToy = toy;
                     y += btnH + 8 * s;
@@ -709,7 +845,7 @@ namespace WaterWars
                 bool ok = rm.CanBuy(k, item, out why);
                 string text = RoundManager.ItemName(item, k) + "\n$" + RoundManager.Cost(item, k) + (ok ? "" : "  (" + why + ")");
                 GUI.enabled = ok;
-                if (GUI.Button(new Rect(r.x + gap + i * (bw + gap), by, bw, 70 * s), text, btn)) rm.Buy(k, item);
+                if (PadNav.Button(new Rect(r.x + gap + i * (bw + gap), by, bw, 70 * s), text, btn)) rm.Buy(k, item);
                 GUI.enabled = true;
                 i++;
             }
@@ -738,14 +874,20 @@ namespace WaterWars
             Fill(r, new Color(0f, 0f, 0f, 0.8f));
             Label(new Rect(r.x, r.y + 10 * s, w, 40 * s), "Paused (the game keeps running)", mid);
             Label(new Rect(r.x, r.y + 60 * s, w, 30 * s), "Mouse sensitivity: " + PlayerController.MouseSensitivity.ToString("0.0"), center);
-            if (GUI.Button(new Rect(r.x + 40 * s, r.y + 100 * s, 170 * s, 50 * s), "Slower", button))
+            if (PadNav.Button(new Rect(r.x + 40 * s, r.y + 100 * s, 170 * s, 50 * s), "Slower", button))
+            {
                 PlayerController.MouseSensitivity = Mathf.Max(0.2f, PlayerController.MouseSensitivity - 0.2f);
-            if (GUI.Button(new Rect(r.xMax - 210 * s, r.y + 100 * s, 170 * s, 50 * s), "Faster", button))
+                PlayerController.PadSensitivity = Mathf.Max(0.3f, PlayerController.PadSensitivity - 0.1f);
+            }
+            if (PadNav.Button(new Rect(r.xMax - 210 * s, r.y + 100 * s, 170 * s, 50 * s), "Faster", button))
+            {
                 PlayerController.MouseSensitivity += 0.2f;
-            if (GUI.Button(new Rect(r.x + 40 * s, r.y + 170 * s, w - 80 * s, 55 * s), "Back to the game", button)) pc.CursorFree = false;
+                PlayerController.PadSensitivity += 0.1f;
+            }
+            if (PadNav.Button(new Rect(r.x + 40 * s, r.y + 170 * s, w - 80 * s, 55 * s), "Back to the game", button)) pc.CursorFree = false;
             // Online, only the host can restart (everyone who joined follows along).
             if (Net.IsClient) Label(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Only the host can restart the match", center);
-            else if (GUI.Button(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Restart the match", button)) GameBootstrap.Restart();
+            else if (PadNav.Button(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Restart the match", button)) GameBootstrap.Restart();
             DrawOnlineButton(new Rect(r.x + 40 * s, r.y + 310 * s, w - 80 * s, 55 * s));
         }
 
@@ -754,7 +896,7 @@ namespace WaterWars
             float w = 360 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.75f, w, 60 * s);
             if (Net.IsClient) Label(r, "Waiting for the host to press Play again", center);
-            else if (GUI.Button(r, "Play again", button)) GameBootstrap.Restart();
+            else if (PadNav.Button(r, "Play again", button)) GameBootstrap.Restart();
         }
 
         // ---- Tab: who's who ------------------------------------------------------------

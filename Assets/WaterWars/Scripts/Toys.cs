@@ -179,7 +179,8 @@ namespace WaterWars
             Name = "Pump-Action Soaker", Category = "Rifle", Slot = ToySlot.Primary,
             Reference = "Classic pump-action water blaster with a big tank on top (pump the slide to pressurize)",
             Cost = 26, TankShots = 30, SoakPerHit = 26f, ShotsPerSecond = 6f, HoldToFire = true,
-            Arcing = true, WaterSpeed = 42f, WaterGravity = 9f,
+            // Phase 1: faster, flatter water (was 42 m/s, gravity 9) so it aims like the other rifle.
+            Arcing = true, WaterSpeed = 62f, WaterGravity = 5f,
             SpreadDegrees = 0.8f, MovingSpreadDegrees = 3.5f,
             ReloadSeconds = 2.2f, Range = 60f, FalloffStart = 35f,
             ViewColor = new Color(0.3f, 0.8f, 0.25f), ViewLength = 0.6f, ViewTank = true,
@@ -202,7 +203,8 @@ namespace WaterWars
         {
             Name = "Pool Tube", Category = "Sniper", Slot = ToySlot.Primary,
             Reference = "Foam pool-noodle pump shooter (pull back to suck water in, push to shoot)",
-            Cost = 15, TankShots = 4, SoakPerHit = 55f, ShotsPerSecond = 1.2f,
+            // Phase 1: 55 -> 45, so a face hit (x2 = 90) no longer soaks a kid out in one shot.
+            Cost = 15, TankShots = 4, SoakPerHit = 45f, ShotsPerSecond = 1.2f,
             SpreadDegrees = 3f, MovingSpreadDegrees = 4f, ZoomFov = 40f, ZoomedSpreadDegrees = 0.05f,
             ReloadSeconds = 2.2f, Range = 80f, FalloffStart = 70f,
             ViewColor = new Color(0.2f, 0.9f, 0.6f), ViewLength = 0.8f,

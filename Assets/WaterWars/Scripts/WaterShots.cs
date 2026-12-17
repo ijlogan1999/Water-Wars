@@ -53,6 +53,7 @@ namespace WaterWars
             public Vector3 Normal;    // which way the surface it touched is facing
             public HitZone Zone;      // non-null if it touched a kid's body part
             public Soakable Thing;    // non-null if it touched a hero gadget (butler, fan, Jenny, Toy Wall)
+            public DyeTarget Target;  // non-null if it touched a Dye Raid goal (the laundry, a bucket)
         }
 
         /// Trace a line and find the first thing that counts, skipping the shooter's own body
@@ -84,22 +85,34 @@ namespace WaterWars
                 result.Normal = h.normal;
                 result.Zone = zone;
                 result.Thing = thing;
+                result.Target = zone == null ? h.collider.GetComponent<DyeTarget>() : null;
             }
             return result;
         }
 
         /// Wet a kid if they're on the other crew. Returns true if soak was applied.
-        public static bool Soak(Kid shooter, HitZone zone, float baseSoak, float traveled, float range, float falloffStart)
+        /// How much a shot still soaks after flying this far (1 up to FalloffStart, fading to
+        /// Tuning.SoakAtMaxRange at the toy's max range).
+        public static float DistanceFactor(float traveled, float range, float falloffStart)
+        {
+            if (traveled <= falloffStart) return 1f;
+            return Mathf.Lerp(1f, Tuning.SoakAtMaxRange, Mathf.InverseLerp(falloffStart, Mathf.Max(range, falloffStart + 0.1f), traveled));
+        }
+
+        public static bool Soak(Kid shooter, HitZone zone, float baseSoak, float traveled, float range, float falloffStart, bool dye = false)
         {
             var victim = zone.Owner;
             if (victim.IsOut || (shooter != null && victim.Team == shooter.Team)) return false;
             float amount = baseSoak * zone.Multiplier;
-            if (traveled > falloffStart) amount *= 0.6f; // far shots lose punch
-            victim.TakeSoak(amount, shooter, shooter != null ? shooter.transform.position : zone.transform.position);
+            if (dye) amount *= Tuning.DyeSoakFactor;   // Dye Raid: dye is weaker in a fight
+            // Far shots lose punch, smoothly: full soak up to FalloffStart, then fading to
+            // Tuning.SoakAtMaxRange at the toy's max range.
+            amount *= DistanceFactor(traveled, range, falloffStart);
+            victim.TakeSoak(amount, shooter, shooter != null ? shooter.transform.position : zone.transform.position, dye);
             Hud.HitMarkerFor(shooter, zone.Zone == HitZoneType.Head, amount, zone.transform.position, victim.IsOut);
             // A big splash on whoever got hit, so everyone can see the hit land.
             Vector3 back = shooter != null ? (shooter.transform.position - victim.transform.position).normalized : Vector3.up;
-            Splash(zone.transform.position, WaterColor, 10, 2.5f, back);
+            Splash(zone.transform.position, dye && shooter != null ? TeamInfo.Color(shooter.Team) : WaterColor, 10, 2.5f, back);
             if (shooter != null && shooter.Kit != null) shooter.Kit.OnShotHit(victim, zone.Zone == HitZoneType.Head);
             return true;
         }
@@ -110,8 +123,12 @@ namespace WaterWars
         /// the toy in their hands, and the two meet a few meters out.
         public static WaterGlob LaunchToyShot(Kid shooter, Vector3 eye, Vector3 dir, ToyDef toy)
         {
-            var go = Shapes.Blob("Water", eye, toy.WaterSize, Shapes.WaterMat(WaterLook));
-            var glob = go.AddComponent<WaterGlob>();
+            // Dye Raid: with the dye nozzle on, the water is your crew's color.
+            bool dye = shooter != null && shooter.DyeLoaded;
+            Color look = dye ? DyeLook(shooter.Team) : WaterLook;
+            var glob = WaterGlob.TakeToyShot(eye, toy.WaterSize, look);   // reused from earlier shots when it can
+            glob.Dye = dye;
+            glob.Look = look;
             glob.Shooter = shooter;
             glob.Velocity = dir * toy.FlightSpeed;
             glob.Gravity = toy.FlightGravity;
@@ -120,8 +137,12 @@ namespace WaterWars
             glob.FalloffStart = toy.FalloffStart;
             glob.Tail = toy.StreamSeconds;
             glob.Begin();
+            glob.Launched();
             return glob;
         }
+
+        /// A crew's dye, as flying water.
+        public static Color DyeLook(Team t) { var c = TeamInfo.Color(t); return new Color(c.r, c.g, c.b, 0.85f); }
 
         /// Where a kid's toy is, compared to their eye. Water is drawn starting from here.
         public static Vector3 MuzzleOffset(Kid shooter)
@@ -139,6 +160,7 @@ namespace WaterWars
             Vector3 end = c.Hit ? c.Point : origin + dir * toy.Range;
             if (c.Zone != null) Soak(shooter, c.Zone, toy.SoakPerHit, Vector3.Distance(origin, end), toy.Range, toy.FalloffStart);
             else if (c.Thing != null) c.Thing.TakeSoak(toy.SoakPerHit, shooter);
+            else if (c.Target != null) c.Target.Objective.TakeWater(toy.SoakPerHit, shooter, shooter != null && shooter.DyeLoaded, c.Target.Part);
             if (c.Hit) Splash(end, WaterColor, toy.Pellets > 1 ? 2 : 5, 2f, c.Normal);
             if (c.Hit && c.Zone == null && c.Thing == null) WetSpot.Add(end, c.Normal, 0.3f);
 
@@ -218,12 +240,15 @@ namespace WaterWars
         }
 
         /// One loose drop of water, on this computer only.
+        /// (Drops are reused from a pool, not made and thrown away: hundreds a second would
+        /// make the game stutter, worst of all on consoles.)
         public static Droplet Drop(Vector3 at, Vector3 velocity, float size, Material mat = null, float life = 0.5f)
         {
-            var d = Shapes.Blob("Drop", at, size, mat != null ? mat : Shapes.WaterMat(WaterLook));
-            var drop = d.AddComponent<Droplet>();
+            var drop = Droplet.Take(at, size, mat != null ? mat : Shapes.WaterMat(WaterLook));
             drop.Velocity = velocity;
             drop.Life = life;
+            drop.Lands = false;
+            drop.Restart();
             return drop;
         }
 
@@ -253,10 +278,50 @@ namespace WaterWars
         public float SplashRadius; // > 0 means it's a balloon that bursts in an area
         public float Tail;         // seconds of stream trailing behind it. 0 = just a blob.
         public System.Action<Vector3> OnBurst;  // extra effects where it lands (hot sauce, stink bombs)
+        public bool Dye;                        // Dye Raid: crew-colored dye, not clear water
+        public Color Look = WaterShots.WaterLook;   // the color it's drawn in
 
         /// Online, on a computer that joined a game: this blob is only a picture of one the
         /// host is flying for real. It flies the same way but never soaks anyone.
         public bool PictureOnly;
+
+        // ---- Reusing toy shots (a hose fires 10+ a second; making and throwing away that
+        // many objects stutters the game, worst on consoles) ----------------------------
+        static readonly Stack<WaterGlob> spare = new Stack<WaterGlob>();
+        const int MaxSpare = 200;
+        bool pooled, launched;
+
+        /// A toy shot: an old one from the spare pile, or a new one.
+        public static WaterGlob TakeToyShot(Vector3 at, float size, Color look)
+        {
+            while (spare.Count > 0)
+            {
+                var g = spare.Pop();
+                if (g == null) continue;   // destroyed with the map
+                g.transform.SetPositionAndRotation(at, Quaternion.identity);
+                g.transform.localScale = Vector3.one * size;
+                var r = g.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = Shapes.WaterMat(look); r.enabled = true; }
+                g.gameObject.SetActive(true);
+                return g;
+            }
+            var glob = Shapes.Blob("Water", at, size, Shapes.WaterMat(look)).AddComponent<WaterGlob>();
+            glob.pooled = true;
+            return glob;
+        }
+
+        /// Put a used shot back on the spare pile, as good as new.
+        void Release()
+        {
+            if (!pooled || spare.Count >= MaxSpare) { Destroy(gameObject); return; }
+            begun = launched = false;
+            age = traveled = 0f; endAge = -1f;
+            Shooter = null; OnBurst = null; PictureOnly = false; Dye = false; SplashRadius = 0f;
+            Look = WaterShots.WaterLook;
+            if (line != null) line.enabled = false;
+            gameObject.SetActive(false);
+            spare.Push(this);
+        }
 
         const int TailPoints = 8;
         const float MergeMeters = 6f;   // how far out the drawn water lines up with the crosshair
@@ -289,27 +354,36 @@ namespace WaterWars
             if (Tail > 0f)
             {
                 muzzle = WaterShots.MuzzleOffset(Shooter);
-                var go = new GameObject("Stream");
-                go.transform.SetParent(transform, false);
-                line = go.AddComponent<LineRenderer>();
+                if (line == null)
+                {
+                    var go = new GameObject("Stream");
+                    go.transform.SetParent(transform, false);
+                    line = go.AddComponent<LineRenderer>();
+                }
                 line.useWorldSpace = true;
                 line.positionCount = TailPoints;
                 line.numCapVertices = 3;
                 line.sharedMaterial = Shapes.LineMat();
                 line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 line.receiveShadows = false;
-                var c = WaterShots.WaterColor;
+                var c = Look;
                 line.startColor = new Color(c.r, c.g, c.b, 0.3f);   // the old end of the stream is fainter
                 line.endColor = new Color(c.r, c.g, c.b, 0.85f);
                 Draw();
             }
         }
 
-        void Start()
+        void Start() { Launched(); }
+
+        /// Its first moment in flight: the sound, and telling online friends about it. Toy
+        /// shots call this as they are fired (a reused one gets no second Start); thrown
+        /// things wait for Start, so their final color is known (hot sauce, stink bombs).
+        public void Launched()
         {
+            if (launched) return;
+            launched = true;
             Begin();
-            // Online: tell your friends' computers to draw this blob too. (Done here and not
-            // when it is launched, so its final color is known: hot sauce, stink bombs.)
+            if (Tail > 0f) GameAudio.ToyFired(Shooter, start);   // every computer hears the toy
             if (!PictureOnly) Net.Glob(this);
         }
 
@@ -331,7 +405,7 @@ namespace WaterWars
             {
                 // Already landed: let the rest of the stream finish arriving, then go.
                 age += dt;
-                if (age - Tail > endAge) Destroy(gameObject);
+                if (age - Tail > endAge) Release();
                 else Draw();
                 return;
             }
@@ -377,7 +451,7 @@ namespace WaterWars
 
         void Land(WaterShots.Contact c)
         {
-            bool world = c.Zone == null && c.Thing == null;   // a wall, the ground, a car...
+            bool world = c.Zone == null && c.Thing == null && c.Target == null;   // a wall, the ground, a car...
             if (world && SplashRadius > 0f) WetSpot.Add(c.Point, c.Normal, 2.6f);
             else if (world && Tail > 0f) WetSpot.Add(c.Point, c.Normal, 0.16f + size * 2.2f);
 
@@ -391,10 +465,12 @@ namespace WaterWars
                 }
                 else
                 {
-                    if (c.Zone != null && SoakPerHit > 0f) WaterShots.Soak(Shooter, c.Zone, SoakPerHit, traveled, Range, FalloffStart);
+                    if (c.Zone != null && SoakPerHit > 0f) WaterShots.Soak(Shooter, c.Zone, SoakPerHit, traveled, Range, FalloffStart, Dye);
                     else if (c.Thing != null && SoakPerHit > 0f) c.Thing.TakeSoak(SoakPerHit, Shooter);
+                    else if (c.Target != null && SoakPerHit > 0f)
+                        c.Target.Objective.TakeWater(SoakPerHit * WaterShots.DistanceFactor(traveled, Range, FalloffStart), Shooter, Dye, c.Target.Part);
                     // Fast water splashes harder.
-                    WaterShots.Splash(c.Point, WaterShots.WaterColor, size > 0.15f ? 7 : 4, Mathf.Clamp(speed * 0.045f, 1.4f, 4f), c.Normal);
+                    WaterShots.Splash(c.Point, Dye ? new Color(Look.r, Look.g, Look.b, 1f) : WaterShots.WaterColor, size > 0.15f ? 7 : 4, Mathf.Clamp(speed * 0.045f, 1.4f, 4f), c.Normal);
                 }
             }
             Finish();
@@ -402,7 +478,7 @@ namespace WaterWars
 
         void Finish()
         {
-            if (Tail <= 0f) { Destroy(gameObject); return; }
+            if (Tail <= 0f) { Release(); return; }
             endAge = age;
             Draw();
         }
@@ -441,14 +517,46 @@ namespace WaterWars
         public Vector3 LandAt, LandNormal;
         float left = -1f;
         Vector3 startScale;
+        Renderer rend;
 
-        void Start() { startScale = transform.localScale; left = Life; }
+        static readonly Stack<Droplet> spare = new Stack<Droplet>();
+        const int MaxSpare = 400;
+
+        /// A drop from the pool (or a new one if the pool is empty).
+        public static Droplet Take(Vector3 at, float size, Material mat)
+        {
+            Droplet d = null;
+            while (spare.Count > 0 && d == null) d = spare.Pop();   // (skip any destroyed with their map)
+            if (d == null)
+            {
+                var go = Shapes.Blob("Drop", at, size, mat);
+                d = go.AddComponent<Droplet>();
+                d.rend = go.GetComponent<Renderer>();
+            }
+            else
+            {
+                d.transform.position = at;
+                d.transform.localScale = Vector3.one * size;
+                d.gameObject.SetActive(true);
+            }
+            if (d.rend != null && d.rend.sharedMaterial != mat) d.rend.sharedMaterial = mat;
+            return d;
+        }
+
+        public void Restart() { startScale = transform.localScale; left = Life; }
+
+        void Release()
+        {
+            if (spare.Count >= MaxSpare) { Destroy(gameObject); return; }
+            gameObject.SetActive(false);
+            spare.Push(this);
+        }
 
         void Update()
         {
             float dt = Time.deltaTime;
             left -= dt;
-            if (left <= 0f) { Destroy(gameObject); return; }
+            if (left <= 0f) { Release(); return; }
             Velocity += Vector3.down * 12f * dt;
             transform.position += Velocity * dt;
             if (Lands)
@@ -456,7 +564,7 @@ namespace WaterWars
                 if (transform.position.y <= LandAt.y)
                 {
                     WetSpot.Add(LandAt, LandNormal, 0.11f);
-                    Destroy(gameObject);
+                    Release();
                 }
                 return;
             }

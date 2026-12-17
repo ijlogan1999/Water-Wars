@@ -77,6 +77,11 @@ namespace WaterWars
 
         // Flag Rush: who is grabbing the flag right now, and how far along they are (seconds).
         public bool FlagRush { get { return Map != null && Map.FlagRush; } }
+        /// Dye Raid (DyeRaid.cs): both crews attack at once. Its rules live in `Dye`.
+        public DyeRaidRules Dye { get; private set; }
+        public bool DyeRaid { get { return Dye != null; } }
+        /// Two-ended modes (Flag Rush, Dye Raid): each crew has its own end of the map.
+        public bool TwoEnded { get { return FlagRush || DyeRaid; } }
         public bool RolesDecided { get; private set; }   // false until someone grabs the flag (always true in Big Splash)
         public Team? LastRoundWinner { get; private set; }
         readonly Dictionary<Kid, float> grabProgress = new Dictionary<Kid, float>();
@@ -84,7 +89,7 @@ namespace WaterWars
         float plantStartedAt;
         public float GrabProgress(Kid k) { float p; return grabProgress.TryGetValue(k, out p) ? p : -1f; }
         public float PlantSeconds { get { return FlagRush ? Tuning.FlagPlantSeconds : Tuning.PlantSeconds; } }
-        public int PointsToWin { get { return FlagRush ? Tuning.PointsToWin : Tuning.RoundsToWin; } }
+        public int PointsToWin { get { return FlagRush ? Tuning.PointsToWin : DyeRaid ? Tuning.DyeRoundsToWin : Tuning.RoundsToWin; } }
 
         // Hints the bots read.
         public Site AttackPlan { get; private set; }   // the site attacking bots go for this round
@@ -118,6 +123,7 @@ namespace WaterWars
         {
             Map = map;
             Big = BigOne.Create(world);
+            if (map.DyeRaid) Dye = new DyeRaidRules(this, world);
 
             Player = Kid.Create("You", Team.Orange, true, world);
             Player.BotName = SpareName;
@@ -152,6 +158,7 @@ namespace WaterWars
                 k.Controller.enabled = false;
                 Kids.Add(k);
             }
+            if (map.DyeRaid) Dye = new DyeRaidRules(this, world);   // after the kids: it needs the spawns only
             RolesDecided = !FlagRush;
             if (FlagRush) Big.PlaceOnStand(Map.FlagSpot);
             Phase = Phase.HeroSelect;
@@ -253,6 +260,7 @@ namespace WaterWars
             HeroWorld.Clear();   // throw away last round's fans, walls, traps and clouds
             if (Tuning.NewMapEachRound && Round > 1) { Map = GameBootstrap.RegenerateMap(); Net.MapChanged(); }
             if (FlagRush) { StartFlagRound(); return; }
+            if (DyeRaid) { StartDyeRound(); return; }
             SuddenDeath = Round > Tuning.SwapSidesAfterRound * 2;
             // You are on Orange. FirstAttackers is whoever attacks in the first half.
             Team firstAttackers = Tuning.YouStartOnDefense ? Team.Teal : Team.Orange;
@@ -323,9 +331,35 @@ namespace WaterWars
             ShowBanner("Round " + Round + "\nRUSH: grab the flag in the middle (hold E)", 5f);
         }
 
+        void StartDyeRound()
+        {
+            SuddenDeath = false;
+            RolesDecided = true;
+            Attackers = Team.Orange;   // both crews attack in Dye Raid; this is only a placeholder
+            PlaceEveryone(true);
+            Big.MarkBurst();           // no Big One in this mode: hide it
+            Planter = null;
+            Disarmer = null;
+            HotSite = null;
+            AttackPlan = null;
+            Dye.StartRound();
+
+            Phase = Phase.Buy;
+            PhaseTimeLeft = Tuning.BuyPhaseSeconds;
+            foreach (var k in Kids)
+            {
+                var brain = k.GetComponent<BotBrain>();
+                if (brain != null && brain.enabled) brain.OnRoundStart();
+            }
+            ShowBanner("Round " + Round + "\nDYE RAID: finish 2 of your 3 goals in their half\nPress Z to pick how much dye to carry", 6f);
+        }
+
+        /// Run the round clock (Dye Raid calls this itself, so it can stop the clock when a round is decided).
+        public void TickClock(float dt) { PhaseTimeLeft -= dt; }
+
         void PlaceEveryone(bool newRound)
         {
-            if (FlagRush)
+            if (TwoEnded)
             {
                 // Each crew on its own side of the map, facing the flag.
                 int o = 0, t = 0;
@@ -366,7 +400,8 @@ namespace WaterWars
                     if (PhaseTimeLeft <= 0f)
                     {
                         Phase = Phase.Play;
-                        PhaseTimeLeft = FlagRush ? Tuning.FlagRoundSeconds : Tuning.RoundSeconds;
+                        PhaseTimeLeft = FlagRush ? Tuning.FlagRoundSeconds : DyeRaid ? Tuning.DyeRoundSeconds : Tuning.RoundSeconds;
+                        if (DyeRaid) Dye.FillTanks();
                         ShowBanner(FlagRush ? "GO! Get the flag!" : "GO!", 1.5f);
                     }
                     break;
@@ -385,6 +420,7 @@ namespace WaterWars
         void UpdatePlay(float dt)
         {
             if (FlagRush) { UpdateFlagPlay(dt); return; }
+            if (DyeRaid) { Dye.UpdatePlay(dt); return; }
             HandleBigOnePickup();
             HandlePlanting(dt);
             if (Phase != Phase.Play) return;
@@ -623,7 +659,7 @@ namespace WaterWars
 
             // Send them to their crew's curb.
             bool attacking = RolesDecided && victim.Team == Attackers;
-            var curb = FlagRush ? Map.CurbOf(victim.Team) : attacking ? Map.AttackerCurb : Map.DefenderCurb;
+            var curb = TwoEnded ? Map.CurbOf(victim.Team) : attacking ? Map.AttackerCurb : Map.DefenderCurb;
             int seat = 0;
             foreach (var k in Kids) if (k.IsOut && k.Team == victim.Team) seat++;
             Vector3 where = victim.transform.position;
@@ -636,6 +672,7 @@ namespace WaterWars
                 AddFeed(attacker.DisplayName + " soaked " + victim.DisplayName);
             }
             else AddFeed(victim.DisplayName + " got drenched");
+            if (DyeRaid) { Dye.OnKidSoaked(victim, attacker); return; }
 
             // Defenders being soaked near a site makes the other defenders rotate there.
             if (!attacking && !FlagRush)
@@ -644,7 +681,7 @@ namespace WaterWars
         }
 
         /// Flag Rush: nobody grabbed the flag before time ran out. No points, both crews get loss money.
-        void EndRoundDraw(string reason)
+        public void EndRoundDraw(string reason)
         {
             if (Phase != Phase.Play) return;
             Phase = Phase.RoundOver;
@@ -661,7 +698,7 @@ namespace WaterWars
             ShowBanner("NO WINNER\n" + reason, Tuning.RoundOverSeconds);
         }
 
-        void EndRound(Team winner, string reason)
+        public void EndRound(Team winner, string reason)
         {
             if (Phase != Phase.Play) return;
             LastRoundWinner = winner;
@@ -689,6 +726,19 @@ namespace WaterWars
 
         void NextRound()
         {
+            if (DyeRaid)
+            {
+                if (Score[0] >= Tuning.DyeRoundsToWin || Score[1] >= Tuning.DyeRoundsToWin)
+                {
+                    Phase = Phase.MatchOver;
+                    Team champ = Score[0] >= Tuning.DyeRoundsToWin ? Team.Orange : Team.Teal;
+                    ShowBanner(t => (t == champ ? "YOU WIN THE MATCH!" : TeamInfo.Name(champ) + " wins the match") + "\n" + Score[0] + " - " + Score[1], 9999f);
+                    return;
+                }
+                Round++;
+                StartRound();   // no half time: both crews attack and the map is the same both ways
+                return;
+            }
             if (FlagRush)
             {
                 // First to 11 points. Both there at once (one grabbed, the other won the round): the round's winner.
@@ -884,6 +934,7 @@ namespace WaterWars
             w.SByte(Map.Sites != null && Big.PlantedAt != null ? System.Array.IndexOf(Map.Sites, Big.PlantedAt) : -1);
             w.Float(Big.FuseLeft);
             w.Float(Big.DisarmProgress);
+            if (Dye != null) Dye.NetWrite(w);
         }
 
         public void NetRead(NetReader r)
@@ -917,6 +968,7 @@ namespace WaterWars
                 if (grabs[i] != 255) grabProgress[Kids[i]] = grabs[i] / 254f * Tuning.FlagGrabSeconds;
             Site plantedAt = Map.Sites != null && site >= 0 && site < Map.Sites.Length ? Map.Sites[site] : null;
             Big.NetApply((BigOneState)bigState, KidAt(carrier), bigAt, plantedAt, fuse, disarm);
+            if (Dye != null) Dye.NetRead(r);
         }
 
         Kid KidAt(int index) { return index >= 0 && index < Kids.Count ? Kids[index] : null; }

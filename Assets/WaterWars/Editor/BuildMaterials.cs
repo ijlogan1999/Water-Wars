@@ -6,10 +6,12 @@
 // was saved, nothing was packed, and the built game drew everything PINK
 // (pink is Unity's "I can't find how to draw this" color).
 //
-// This script saves three small materials into Assets/WaterWars/Resources:
+// This script saves a few small materials into Assets/WaterWars/Resources:
 //   WWSolid  - the plain material every block, kid and toy uses
 //   WWWater  - the same, but see-through (flying water, drops, wet patches)
 //   WWLine   - for the streams of water
+//   WWSky    - the summer sky
+//   WWPost   - the camera's final touch (glow, colors, dark corners)
 // It does it by itself when the project opens and again right before every
 // build, so there is nothing for you to do. If you ever want to redo them:
 //   Water Wars > Rebuild Materials   (menu at the top of Unity)
@@ -74,6 +76,22 @@ namespace WaterWars.EditorTools
             {
                 var shader = Shader.Find("Sprites/Default");
                 if (shader != null) { Save(new Material(shader), Shapes.LineName); made = true; }
+            }
+            if (redo || !File.Exists(PathOf(GameBootstrap.SkyMaterialName)))
+            {
+                var shader = Shader.Find("Skybox/Procedural");
+                if (shader != null)
+                {
+                    var sky = new Material(shader);
+                    GameBootstrap.SetSky(sky);
+                    Save(sky, GameBootstrap.SkyMaterialName);
+                    made = true;
+                }
+            }
+            if (redo || !File.Exists(PathOf(PostLook.MaterialName)))
+            {
+                var shader = Shader.Find(PostLook.ShaderName);
+                if (shader != null) { Save(new Material(shader), PostLook.MaterialName); made = true; }
             }
             if (made)
             {

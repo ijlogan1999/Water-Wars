@@ -76,13 +76,64 @@ screen.
 | V | Hero action (the Bully's shove, the Twins' switch) |
 | E (hold) | Plant the Big One (attackers) or disarm it (defenders) |
 | G | Drop the Big One for a teammate |
+| Z | Dye Raid: swap your nozzle between clear water and dye. In the allowance phase (or while waiting to come back): pick how much dye to carry |
 | B | Buy menu ("Lemonade Stand"), during the allowance phase |
 | Enter | Skip the rest of the allowance phase |
 | Tab | Scoreboard |
+| F1 | Show frames per second (is the game smooth?) |
+| F2 | While you're out: free camera to watch the bots (WASD, mouse, Space up, C down, Shift fast) |
 | Esc | Free the mouse, settings, restart |
 | [ and ] | Mouse sensitivity down / up |
 
+### Controller (Xbox, PlayStation or Switch Pro pad plugged into the PC)
+
+Just plug it in; the game switches to it the moment you touch it, and back to the
+mouse when you move the mouse.
+
+| Button | What it does |
+| --- | --- |
+| Left stick | Move (push it part way to walk) |
+| Right stick | Look (hold it all the way over to spin faster) |
+| RT / R2 | Squirt |
+| LT / L2 | Scope in, or your sidearm's extra |
+| A / Cross | Jump |
+| B / Circle | Crouch (hold). In menus: back |
+| X / Square | Tap: reload. Hold: grab, plant, refill at a spigot |
+| Y / Triangle | Hero ultimate. In the allowance phase: buy menu |
+| LB / L1 | Hero ability |
+| RB / R1 | Hero action |
+| D-pad up / down | Water balloon / drop |
+| D-pad left / right | Main toy / sidearm |
+| R3 (click the right stick) | Dye Raid: swap nozzle, or pick how much dye to carry |
+| L3 (hold) | Walk |
+| Start / Options | Menu |
+| View / Share (hold) | Scoreboard |
+| In any menu | D-pad or left stick moves the yellow outline, A presses |
+
+Aim assist is on for the controller only (never the mouse): over an enemy you can
+see, your aim slows down and drifts with them a little while you move or turn. It
+never aims for you when you hold still. Turn it off or change it in `Tuning.cs`
+(`AimAssist...`). The Esc menu's Slower / Faster buttons change controller look
+speed too.
+
 ## 5. What's in the prototype
+
+* **Dye Raid (the main mode now).** Both crews attack at the same time. Each
+  crew has 3 goals in the OTHER crew's half, and the first crew to finish 2
+  wins the round (first to 5 rounds wins the match):
+  1. **Soak It:** hose their laundry line with your crew's dye until it's
+     all your color. They can rinse it with clear water.
+  2. **Targets:** fill the 4 buckets on posts with dye until they tip over.
+  3. **Tag Out:** soak out 4 of them while they're mostly your color.
+
+  Your backpack holds 100 water. Press **Z** while shopping to pick how much
+  of it is dye (0, 25, 50 or 75). Dye only soaks kids half as much, so carry
+  too much and you lose fights; too little and you can't do goals. In a round,
+  **Z** swaps your nozzle. Clear water refills at spigots (hold **E**), dye only
+  in your own spawn, from your crew's barrel (250 per round, shared). You get
+  **2 lives** a round: soaked once, you're back in your spawn after 6 seconds.
+  It plays on Juniper Green. Every number is in `Tuning.cs` under "Dye Raid".
+  To go back to Big Splash, set `Mode = GameMode.BigSplash` in `Tuning.cs`.
 
 * **Maps:** one big neighborhood, **Maple Park**: about 110 houses on a grid
   of streets, the Willow Ct cul-de-sac, Maple Park (pavilion, playground,
@@ -176,6 +227,8 @@ plain-English note about what it does.
 | `GameBootstrap.cs` | The starting point. Builds the light, map, kids, referee and HUD when you press Play. |
 | `MapBuilder.cs` | Builds the chosen map out of grey boxes: houses, fences, park, school, roadblocks. |
 | `NeighborhoodData.cs` | Every house, fence, gate and map of Maple Park as numbers (made by the scripts in `Tools/`, don't edit by hand). |
+| `Blueprint/BlueprintCompiler.cs` | **Maps as text.** Reads the letter-drawing maps in `Assets/WaterWars/Resources/Maps/` and turns them into maps the game builds. A file with the same name as a built-in map replaces it. |
+| `Editor/MapPainter.cs` | **Water Wars > Map Painter**: paint, check, save and play-test those maps inside Unity. |
 | `NeighborhoodTypes.cs` | What a lot, a map, a site and a roadblock look like as data. |
 | `Kid.cs` | Anyone playing: body, Soak meter, towel, money, toys, moving and shooting, hero ability and ultimate, status effects (blinded, dizzy, rattled, slowed, revealed). |
 | `PlayerController.cs` | Turns your mouse and keyboard into actions, and runs your camera. |
@@ -206,6 +259,23 @@ accident, and you can read the whole game in these files.
 2. Change `RunSpeed = 5.5f` to `RunSpeed = 8f`.
 3. Save, go back to Unity, wait for the little spinner to finish, press Play.
    You're faster now.
+
+### Make or change a map (Map Painter)
+
+1. In Unity, open **Water Wars > Map Painter** (menu at the top).
+2. Pick a map from the list, or press **New map** (or **Copy** to start from the one you're on).
+3. Pick a letter on the left, then paint on the grid: left mouse paints, **Shift + drag**
+   fills a box, right-click picks up the letter under the mouse. Keep **Mirror** on so
+   both crews get the same map turned round.
+4. Press **Check**: it lists anything wrong (with row and column) and how many seconds
+   each crew runs to its goals.
+5. Press **Save**, then **Play this map** to walk around it.
+
+The maps are plain text files in `Assets/WaterWars/Resources/Maps/`, so GitHub Desktop
+shows exactly which squares changed. Dye Raid maps mark the goals by hand with `3`
+(Orange's laundry), `4` (Orange's buckets), `5` (Teal's laundry), `6` (Teal's buckets);
+each crew's goals go in the other crew's half. The old Python tools in `Tools/` still
+work but are no longer needed.
 
 ## 7. Saving your work to GitHub
 

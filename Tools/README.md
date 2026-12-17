@@ -1,3 +1,11 @@
+# Map tools (old: the maps now live in Unity)
+
+**Since December 2026 the maps are text files in `Assets/WaterWars/Resources/Maps/`,
+edited in Unity with Water Wars > Map Painter.** The game reads those files when it
+starts. `to_unity_maps.py` wrote them from `newmaps.py` once; don't run it again or it
+will overwrite changes made in the Map Painter. The scripts below are kept for the
+audit ruler (`audit/`), which still only runs in Python.
+
 # Map tools
 
 These Python scripts draw the Maple Park neighborhood and write the game's map

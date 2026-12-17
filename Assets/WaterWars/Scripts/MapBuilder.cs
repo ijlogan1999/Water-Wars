@@ -76,6 +76,8 @@ namespace WaterWars
         // SiteA is Orange's own zone, SiteB Teal's.
         public bool FlagRush;
         public Vector3 FlagSpot;
+        /// Dye Raid on a two-ended map: both crews attack. Spawns work like Flag Rush (Orange = "Attacker" side).
+        public bool DyeRaid;
 
         /// Flag Rush: where this crew starts, sits out when soaked, and which zone is its own.
         public List<Vector3> SpawnsOf(Team t) { return t == Team.Orange ? AttackerSpawns : DefenderSpawns; }
@@ -85,6 +87,8 @@ namespace WaterWars
 
         public string Describe()
         {
+            if (DyeRaid)
+                return "Map: " + Name + " (Dye Raid)\nYour goals are in the other crew's half.";
             if (FlagRush)
                 return "Map: " + Name + " (Flag Rush)\nOrange zone: " + SiteA.Address + "\nTeal zone: " + SiteB.Address;
             return "Map: " + Name + "\nAttackers start on " + AttackerAddress +
@@ -175,14 +179,20 @@ namespace WaterWars
         public static MapData Build(Transform root)
         {
             // ---- Pick this match's map ------------------------------------------
-            var maps = NeighborhoodData.Maps;
+            var maps = MapLibrary.All;   // built-in maps plus drawn ones in Resources/Maps
             int pick = Tuning.MapChoice >= 1 && Tuning.MapChoice <= maps.Length ? Tuning.MapChoice - 1 : Random.Range(0, maps.Length);
             if (Tuning.MapChoice < 1 && pick == lastMap && maps.Length > 1) pick = (pick + 1 + Random.Range(0, maps.Length - 1)) % maps.Length;
-            if (Tuning.MapChoice < 1 && Tuning.Mode == GameMode.FlagRush)
+            if (Tuning.MapChoice < 1 && (Tuning.Mode == GameMode.FlagRush || Tuning.Mode == GameMode.DyeRaid))
             {
                 // A random Flag Rush map (one with a flag spot), if there is one.
                 var flagMaps = new List<int>();
                 for (int i = 0; i < maps.Length; i++) if (maps[i].HasFlag) flagMaps.Add(i);
+                if (Tuning.Mode == GameMode.DyeRaid)
+                {
+                    // Dye Raid: the maps drawn for it (goals placed by hand), if there are any.
+                    var dyeMaps = flagMaps.FindAll(i => maps[i].DyeGoals != null);
+                    if (dyeMaps.Count > 0) flagMaps = dyeMaps;
+                }
                 if (flagMaps.Count > 0) pick = flagMaps[Random.Range(0, flagMaps.Count)];
             }
             if (Tuning.MapChoice < 1 && Tuning.Mode == GameMode.BigSplash && maps[pick].HasFlag)
@@ -193,12 +203,24 @@ namespace WaterWars
                 if (splashMaps.Count > 0) pick = splashMaps[Random.Range(0, splashMaps.Count)];
             }
             if (ForceMap >= 0 && ForceMap < maps.Length) pick = ForceMap;
+#if UNITY_EDITOR
+            // The map painter's "Play this map" button names the map to test (one time).
+            string test = PlayerPrefs.GetString("WW.TestMap", "");
+            if (test != "")
+            {
+                PlayerPrefs.DeleteKey("WW.TestMap");
+                int t = System.Array.FindIndex(maps, m => m.Name == test);
+                if (t >= 0) pick = t;
+            }
+#endif
             lastMap = pick;
             var def = maps[pick];
 
             var map = new MapData { Name = def.Name, Def = def, AttackerAddress = def.AttackerStreet };
             map.FlagRush = def.HasFlag && Tuning.Mode == GameMode.FlagRush;
-            if (def.HasFlag && !map.FlagRush) Debug.Log("Water Wars: " + def.Name + " is a Flag Rush map, but Tuning.Mode is BigSplash. Playing Big Splash on it.");
+            map.DyeRaid = def.HasFlag && Tuning.Mode == GameMode.DyeRaid;
+            if (!def.HasFlag && Tuning.Mode == GameMode.DyeRaid) Debug.LogWarning("Water Wars: " + def.Name + " is not a two-ended map, so this match plays Big Splash. Set Tuning.MapChoice to 0 or 7 for Dye Raid.");
+            if (def.HasFlag && !map.FlagRush && !map.DyeRaid) Debug.Log("Water Wars: " + def.Name + " is a Flag Rush map, but Tuning.Mode is BigSplash. Playing Big Splash on it.");
             if (!def.HasFlag && Tuning.Mode == GameMode.FlagRush) Debug.LogWarning("Water Wars: " + def.Name + " has no flag spot, so this match plays Big Splash. Set Tuning.MapChoice to 7 (Juniper Green) for Flag Rush.");
             Rect b = def.Bounds;
             map.Center = new Vector3(b.center.x, 0f, b.center.y);
@@ -261,7 +283,7 @@ namespace WaterWars
                 center.y = 0f;
                 sites[i] = new Site { Name = i == 0 ? "A" : "B", Address = sd.Label, Center = center, Radius = sd.Radius };
                 if (map.FlagRush) sites[i].Name = i == 0 ? "the Orange zone" : "the Teal zone";
-                SiteMarker(root, sites[i], map.FlagRush ? TeamInfo.Color(i == 0 ? Team.Orange : Team.Teal) : SiteMark);
+                if (!map.DyeRaid) SiteMarker(root, sites[i], map.FlagRush ? TeamInfo.Color(i == 0 ? Team.Orange : Team.Teal) : SiteMark);
             }
             map.SiteA = sites[0];
             map.SiteB = sites[1];
@@ -310,7 +332,7 @@ namespace WaterWars
             while (map.DefenderSpawns.Count < Tuning.TeamSize) map.DefenderSpawns.Add(defend);
             map.AttackerFacing = YawToward(attack, sitesMid);
             map.DefenderFacing = YawToward(defend, attack);
-            if (map.FlagRush)
+            if (map.FlagRush || map.DyeRaid)
             {
                 // Both crews start facing the flag in the middle.
                 map.FlagSpot = W(def.Flag);
@@ -322,6 +344,7 @@ namespace WaterWars
                 map.AttackerCurb.Add(map.AttackerSpawns[i] + Vector3.right * 0.01f);
                 map.DefenderCurb.Add(map.DefenderSpawns[i] + Vector3.right * 0.01f);
             }
+            ArtKit.DressMap(root);   // Blender models over the grey boxes (see ArtKit.cs)
             return map;
         }
 
@@ -593,6 +616,7 @@ namespace WaterWars
         // A house you can't go inside: a body, a pointy roof, a door and windows on the street side (-Z).
         static void BuildHouse(Transform root, string name, Vector3 bottomCenter, Vector3 size, Color wall)
         {
+            int first = root.childCount;
             Shapes.BoxOnGround(name + " Walls", bottomCenter, size, wall, root);
             // the roof's ridge runs the long way: side to side on a wide house, front to back on a deep one
             bool deep = size.z > size.x;
@@ -608,6 +632,10 @@ namespace WaterWars
                 if (size.y > 7f)   // two-storey houses get an upstairs window
                     Shapes.Box(name + " Window Up", bottomCenter + new Vector3(i * size.x * 0.28f, size.y * 0.66f, face), new Vector3(2f, 1.2f, 0.05f), DarkWindow, root, false);
             }
+            // The Blender house for this footprint, painted this house's color (see ArtKit.cs).
+            string model = ArtKit.HouseFor(size.x, size.z, size.y > 7f);
+            if (model != null)
+                ArtKit.Tint(ArtKit.Dress(root, model, bottomCenter, size, true, 0f, first), "Siding", wall);
         }
 
         // An open garage you CAN go inside. The big door faces -Z (the street).

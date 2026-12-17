@@ -1,0 +1,61 @@
+name: Willow Court
+start: Birch Ln
+A: the open garage at 104 Willow Ct
+B: the treehouse behind 110 Willow Ct
+radius: 8
+note: Up the stem of Willow Ct into the cul-de-sac, or round either side through the back yards. Each site has three doors: one from its lobby yard, one from the cul-de-sac, one from the defenders' side.
+grid:
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  00
+XHHHHHHHXXXXXXXXXXXXXXXXXXXXXXjjjjjjjjjjjjHHHHHHHX  01
+XHHHHHHH..............SS......jjjjjjjjjjjjHHHHHHHX  02
+XHHHHHHH..............SS...ll.jjjjjjjjjjjjHHHHHHHX  03
+XHHHHHHH..hhhhhhhhhh.....2....jjjjjjjjjjjjHHHHHHHX  04
+XHHHHHHH..hhhhhhhhhh......................HHHHHHHX  05
+XHHHHHHH..hhhhhhhhhh......................HHHHHHHX  06
+XHHHHHHH..hhhhhhhhhhXX,,XXXXXXXXXXXXXXXX..HHHHHHHX  07
+XKK............X__JJJJ,,,,X_KKKKXXX............JJX  08
+XKK............XXXJJJJ,,,,X_KKKK,,,..........SSJJX  09
+XKK..ggg.......,,,JJJJGG,,GGKKKK,,,..........SSJJX  10
+XKK..ggg.l.....,,,JJJJGG,,GGKKKK,,X.......v....JJX  11
+XKK..ggg..A....X,,JJJJGG,,GGKKKK,,X............JJX  12
+XKK..ggg...V.l.X,,JJJJGG,,GGKKKK,,X.XX..B......JJX  13
+XKK..,,,...V...X,,JJJJGG,,GGKKKK,,X.XX.........JJX  14
+XKK........V...X,,X____X,,X____X,,X........ll..JJX  15
+XKK............X,,X____X,,X____X,,X...l........JJX  16
+XKK............X,,XXXXXX,,XXXXXX,,X............JJX  17
+X_XXXX...XXXXXXX,,X::::::::::::X,,XXXXXXXXX...XX_X  18
+Xhh........X___X,,X:::::::::VV:X,,X___X........iiX  19
+Xhh........XXXXX,,X::D:::::::::X,,X___X.SS.....iiX  20
+Xhh....SS..X,,,,,,,::::TTTT::::X,,XXXXX........iiX  21
+Xhh....SS..X,,,,,,,::::TTTT::::,,,,,,,,....SS..iiX  22
+Xhh........,,,HHHHH::::TTTT::::,,,,,,,,....SS..iiX  23
+Xhh.SS.....,,,HHHHH::::TTTT::::IIIIIXXX........iiX  24
+Xhh........XXXHHHHH:::::::::D::IIIII__X........iiX  25
+X_XXX;;XXXXXXXHHHHH:V::::::::::IIIIIXXXXXXX;;XXX_X  26
+X___X;;;;;;;;;HHHHH:V::::::::::IIIII;;;;;;;;;X___X  27
+X___X;;;;;;;;;HHHHH::::::::::::IIIII;;;;;;;;;X___X  28
+XXXXXXX;;XXX;;X___XXXX,:::,XXXXIIIII;;XXX;;XXXXXXX  29
+XX........XX;;XXXXXXXX,:::,XXXXXXXXX;;XX........XX  30
+XX........|..........X,:::,XX..........|........XX  31
+XX........|.......SS.,,::D,XX...................XX  32
+XX.SS.....|...SS.....,,:::,XX................SS.XX  33
+XX.SS.....|...SS.....X,:::,XX.....SS...|.....SS.XX  34
+XX...................X,:::,,,.....SS...|........XX  35
+XX...................X,:::,,,..SS......|........XX  36
+XXX;;X----X..........X,:::,XX..........X----X;;XXX  37
+Xhh;;X____XXXX;;IIIIII,V::,HHHHHHX;;XXXX____X;;iiX  38
+Xhh;;XKKKKKKKX;;IIIIII,V::,HHHHHHX;;XJJJJJJJX;;iiX  39
+Xhh;;XKKKKKKKX;;IIIIII,:::,HHHHHHX;;XJJJJJJJX;;iiX  40
+Xhh;;XKKKKKKKX;;IIIIII,:::,HHHHHHX;;XJJJJJJJX;;iiX  41
+Xhh;;XKKKKKKKX;;IIIIII,:::,HHHHHHX;;XJJJJJJJX;;iiX  42
+Xhh;;XKKKKKKKX;;IIIIII,:::,HHHHHHX;;XJJJJJJJX;;iiX  43
+Xhh;;XKKKKKKKX;;IIIIII,:::,HHHHHHX;;XJJJJJJJX;;iiX  44
+Xhh;;XKKKKKKKX;;IIIIII,:::,HHHHHHX;;XJJJJJJJX;;iiX  45
+XZZ,,,,,,,,Z,,,,,,,,,,,,,,,,,,V,,,,,,,,,,,,,,,,ZZX  46
+XZV::::::::Z:::::::::::VVVV:::V::VV::::::::::::VZX  47
+XZV::::::::Z::::::::V:::::::::V:::::::Z::::::::VZX  48
+XZV::::::::Z::::::::V::::1::::V:::::::Z::::::::VZX  49
+XZV::::::::::::VV:::V:::::::::::::::::Z::::::::VZX  50
+XZZ,,,,,,,,,,,,,,,,,V,,,,,,,,,,,,,,,,,Z,,,,,,,,ZZX  51
+XhhhhhhhhIIIIIIIIjjjjjjjjHHHHHHHHiiiiiiiiJJJJJJJJX  52
+XhhhhhhhhIIIIIIIIjjjjjjjjHHHHHHHHiiiiiiiiJJJJJJJJX  53

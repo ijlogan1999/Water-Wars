@@ -34,3 +34,4 @@ crashlytics-build.properties
 # Operating system clutter.
 .DS_Store
 Thumbs.db
+__pycache__/

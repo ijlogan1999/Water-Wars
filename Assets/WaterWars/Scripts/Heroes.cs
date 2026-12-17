@@ -75,7 +75,7 @@ namespace WaterWars
         public static readonly HeroDef Richy = Init(Make("Richy", HeroClass.Duelist, new Color(0.95f, 0.8f, 0.2f)), h =>
         {
             h.PassiveName = "Silver Spoon"; h.PassiveHelp = "+$4 extra allowance every round.";
-            h.AbilityName = "Butler's Fresh Clothes"; h.AbilityHelp = "His butler jogs in with dry clothes and takes away half your soak. Soaking the butler cancels it. 2 charges (shirt, then pants).";
+            h.AbilityName = "Butler's Fresh Clothes"; h.AbilityHelp = "His butler jogs in with dry clothes and takes away half your soak. Soaking the butler cancels it. In Dye Raid he also brings you 25 dye. 2 charges (shirt, then pants).";
             h.AbilityCost = 3; h.AbilityMaxCharges = 2;
             h.UltName = "Dad's Satellite"; h.UltHelp = "Shows every enemy on the map, three pings 2 s apart.";
             h.Sidearm = HeroToys.MotorizedBlaster;
@@ -119,7 +119,7 @@ namespace WaterWars
         public static readonly HeroDef BoyScout = Init(Make("Boy Scout", HeroClass.DPS, new Color(0.35f, 0.5f, 0.25f)), h =>
         {
             h.PassiveName = "Slingshot"; h.PassiveHelp = "Throws balloons farther and can carry 2.";
-            h.AbilityName = "Dodge Roll"; h.AbilityHelp = "A quick roll the way you're moving.";
+            h.AbilityName = "Trip Wire"; h.AbilityHelp = "String a wire across a doorway or gate where you aim. The first enemy through is slowed and revealed for 3 s. One squirt snaps it.";
             h.AbilityCost = 2; h.AbilityMaxCharges = 2;
             h.UltName = "Merit Badge: Tracking"; h.UltHelp = "For 12 s, enemy footprints show up everywhere and enemies ping every 3 s.";
             h.ActionHelp = "[Right-click] with the Camelbak: refill the teammate you're looking at";
@@ -134,7 +134,7 @@ namespace WaterWars
         {
             h.MaxSoak = 125f;
             h.PassiveName = "Big Heart"; h.PassiveHelp = "Bigger Soak meter (125).";
-            h.AbilityName = "Box Fan"; h.AbilityHelp = "Set down a fan that dries teammates in front of it. Enemies can soak it out or shove it over.";
+            h.AbilityName = "Box Fan"; h.AbilityHelp = "Set down a fan that dries teammates in front of it. In Dye Raid, pointed at the laundry in your half, it blows the dye off. Enemies can soak it out or shove it over.";
             h.AbilityCost = 4; h.AbilityMaxCharges = 1;
             h.UltName = "Laundry Day"; h.UltHelp = "Teammates within 8 m are fully dried and get a 50 fresh-clothes shield for 10 s.";
             h.ActionHelp = "[Right-click] with the nozzle: switch mist / jet";
@@ -145,7 +145,7 @@ namespace WaterWars
         public static readonly HeroDef Darling = Init(Make("Darling", HeroClass.Sentinel, new Color(1f, 0.6f, 0.8f)), h =>
         {
             h.PassiveName = "Tough Cookie"; h.PassiveHelp = "Takes 15% less soak.";
-            h.AbilityName = "Pretty Please"; h.AbilityHelp = "You and teammates within 7 m get 25 towel.";
+            h.AbilityName = "Beach Umbrella"; h.AbilityHelp = "Plant a beach umbrella a step in front of you. For 6 s it blocks water from that side (enough soak knocks it over).";
             h.AbilityCost = 4; h.AbilityMaxCharges = 1;
             h.UltName = "Look at Me!"; h.UltHelp = "For 6 s, enemy water aimed at teammates within 15 m bends to you instead, and you take 60% less soak.";
             h.Sidearm = HeroToys.PrincessSoaker;
@@ -155,7 +155,7 @@ namespace WaterWars
         public static readonly HeroDef MamasBoy = Init(Make("Mama's Boy", HeroClass.Sentinel, new Color(0.3f, 0.75f, 0.55f)), h =>
         {
             h.PassiveName = "Running Home"; h.PassiveHelp = "15% faster while running toward your own spawn.";
-            h.AbilityName = "Sunscreen Slather"; h.AbilityHelp = "Coat the teammate you're looking at (or yourself): the next 40 soak slides off.";
+            h.AbilityName = "Kiddie Pool"; h.AbilityHelp = "Set down a kiddie pool for 20 s. Teammates standing in it refill their clear water (or their toys outside Dye Raid).";
             h.AbilityCost = 3; h.AbilityMaxCharges = 2;
             h.UltName = "Life Jacket"; h.UltHelp = "For 6 s, water that hits you bounces back at whoever shot it.";
             h.Sidearm = HeroToys.RubberDucky;
@@ -168,7 +168,7 @@ namespace WaterWars
         public static readonly HeroDef TattleTale = Init(Make("Tattle Tale", HeroClass.Utility, new Color(0.95f, 0.55f, 0.2f)), h =>
         {
             h.PassiveName = "I'm Telling"; h.PassiveHelp = "See which enemies have their Ultimate ready.";
-            h.AbilityName = "Phone Call"; h.AbilityHelp = "Ring the phone nearest the enemy closest to your crosshair: they're revealed for 3 s.";
+            h.AbilityName = "Phone Call"; h.AbilityHelp = "Ring the phone nearest the enemy closest to your crosshair: they're revealed for 3 s. In Dye Raid, anyone who just dyed your crew's goals is revealed too.";
             h.AbilityCost = 2; h.AbilityMaxCharges = 2;
             h.UltName = "Over-Protective Parent"; h.UltHelp = "A parent shows up where you aim. For 10 s, nobody (either crew) can use abilities near them.";
             h.Sidearm = HeroToys.SpySoaker;

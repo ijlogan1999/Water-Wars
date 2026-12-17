@@ -167,13 +167,52 @@ namespace WaterWars
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.75f;
 
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.55f, 0.55f, 0.62f);
+            // Light from all round: blue from the sky above, warm bounce off the grass below,
+            // so shaded sides aren't flat grey. (Flat ambient made every box look the same.)
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.9f);
+            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.6f, 0.56f);
+            RenderSettings.ambientGroundColor = new Color(0.36f, 0.4f, 0.28f);
+            // Crisp shadows close up, still there down a long street.
+            QualitySettings.shadowDistance = 110f;
+            QualitySettings.shadowCascades = 4;
+            QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+            QualitySettings.antiAliasing = 4;   // smooth the jaggy edges on every box
+            sun.shadowBias = 0.03f; sun.shadowNormalBias = 0.3f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.95f, 0.85f, 0.72f);
             RenderSettings.fogStartDistance = 80f;
             RenderSettings.fogEndDistance = 260f;
+
+            // A real sky with the sun in it (Unity's built-in sky, tuned to a summer afternoon).
+            if (Tuning.UseSky)
+            {
+                var saved = Resources.Load<Material>(SkyMaterialName);
+                Shader skyShader = saved != null ? saved.shader : Shader.Find("Skybox/Procedural");
+                if (skyShader != null)
+                {
+                    var sky = saved != null ? new Material(saved) : new Material(skyShader);
+                    SetSky(sky);
+                    RenderSettings.skybox = sky;
+                    RenderSettings.sun = sun;
+                }
+            }
+            // Fog the same color as the sky near the ground, so far houses fade into the haze.
+            RenderSettings.fogColor = new Color(0.78f, 0.84f, 0.9f);
+        }
+
+        public const string SkyMaterialName = "WWSky";   // saved by Editor/BuildMaterials.cs
+
+        /// Summer-afternoon settings for Unity's built-in sky.
+        public static void SetSky(Material sky)
+        {
+            if (sky.HasProperty("_SunSize")) sky.SetFloat("_SunSize", 0.035f);
+            if (sky.HasProperty("_SunSizeConvergence")) sky.SetFloat("_SunSizeConvergence", 6f);
+            if (sky.HasProperty("_AtmosphereThickness")) sky.SetFloat("_AtmosphereThickness", 0.85f);
+            if (sky.HasProperty("_SkyTint")) sky.SetColor("_SkyTint", new Color(0.48f, 0.6f, 0.82f));
+            if (sky.HasProperty("_GroundColor")) sky.SetColor("_GroundColor", new Color(0.45f, 0.5f, 0.4f));
+            if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", 1.2f);
         }
 
         static Light[] FindAllLights()
