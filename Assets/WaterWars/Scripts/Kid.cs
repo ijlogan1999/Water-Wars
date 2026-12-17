@@ -80,6 +80,7 @@ namespace WaterWars
         public bool IsOut { get; private set; }
         public bool Alive { get { return !IsOut; } }
         public float LastHitTime = -99f;
+        public float LastDyedGoalAt = -99f;   // Dye Raid: last time this kid put dye on a goal (Tattle Tale's Phone Call)
         public Vector3 LastHitFrom;
         public Kid LastAttacker;
 
@@ -100,7 +101,7 @@ namespace WaterWars
         public int LivesLeft;
         public float RespawnAt = -1f;           // when you're back in (-1 = not coming back this round)
         bool swapping;                          // the current "reload" is a nozzle swap
-        static bool UsesTanks { get { var rm = RoundManager.Instance; return rm != null && rm.DyeRaid; } }
+        public static bool UsesTanks { get { var rm = RoundManager.Instance; return rm != null && rm.DyeRaid; } }
         /// Dye Raid: how much tank water one shot of this toy costs.
         public static float UnitsPerShot(ToyDef def) { return Tuning.UnitsPerMagazine / Mathf.Max(1, def.TankShots); }
         public bool UltReady { get { return Hero != null && UltPoints >= Hero.UltCost; } }

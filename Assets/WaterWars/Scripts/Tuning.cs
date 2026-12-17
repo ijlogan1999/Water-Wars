@@ -165,6 +165,19 @@ namespace WaterWars
         public const float CrouchHeight = 1.2f;
         public const float DefaultMouseSensitivity = 2f;
 
+        // ---- Hero abilities added for Dye Raid (Phase 4) ---------------------------
+        public const float TripWireSlow = 0.55f;        // Boy Scout: speed while tripped (1 = normal)
+        public const float TripWireSeconds = 3f;        // slowed and revealed this long
+        public const float TripWireWidth = 4.5f;        // meters across
+        public const float KiddiePoolSeconds = 20f;     // Mama's Boy
+        public const float KiddiePoolRadius = 2.5f;
+        public const float KiddiePoolPerSecond = 30f;   // clear water per second while you stand in it
+        public const float UmbrellaSeconds = 6f;        // Darling: blocks water from the front
+        public const float UmbrellaHealth = 150f;
+        public const float ButlerDye = 25f;             // Richy: dye the butler brings (Dye Raid)
+        public const float FanRinsePerSecond = 8f;      // Mama Logan: the fan rinses dye off laundry in front of it
+        public const float PhoneCallDyerSeconds = 4f;   // Tattle Tale: who dyed your goals this recently gets revealed
+
         // ---- Controller (console and PC pads) -------------------------------
         public const float PadDeadZone = 0.15f;             // right stick: ignore tiny pushes
         public const float PadLookCurve = 2f;               // 1 = straight line, 2 = finer near the middle

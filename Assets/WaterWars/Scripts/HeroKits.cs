@@ -66,6 +66,11 @@ namespace WaterWars
             walker.OnArrive = () =>
             {
                 if (me.Alive) me.Dry(me.Soak * 0.5f);
+                if (me.Alive && Kid.UsesTanks)
+                {
+                    me.DyeTank = Mathf.Min(Tuning.TankUnits, me.DyeTank + Tuning.ButlerDye);   // and a jug of dye (Dye Raid)
+                    Hud.ToastFor(me, "The butler brought " + Mathf.RoundToInt(Tuning.ButlerDye) + " dye");
+                }
                 WaterShots.Splash(me.transform.position + Vector3.up, new Color(0.95f, 0.95f, 0.95f), 10, 2f);
                 Object.Destroy(go);
             };
@@ -357,7 +362,15 @@ namespace WaterWars
         public override void OnRoundStart(bool survived) { trackingUntil = 0f; }
         public override string Status { get { return Time.time < trackingUntil ? "Tracking " + Mathf.CeilToInt(trackingUntil - Time.time) : null; } }
 
-        public override bool UseAbility(Vector3 aim) { return Kid.DodgeRoll(); }
+        // Trip Wire: string across a doorway or gate. The first enemy through is slowed and revealed.
+        public override bool UseAbility(Vector3 aim)
+        {
+            Vector3 at = GroundSpot(aim, 8f);
+            if (Vector3.Distance(at, Pos) < 1f) { Hud.ToastFor(Kid, "Aim at a doorway or gate"); return false; }
+            Vector3 flat = new Vector3(aim.x, 0f, aim.z).normalized;
+            TripWire.Make(at, Vector3.Cross(Vector3.up, flat), Kid);
+            return true;
+        }
 
         public override bool UseUltimate(Vector3 aim)
         {
@@ -416,6 +429,58 @@ namespace WaterWars
         public override void BotIdle()
         {
             if (Kid.UltReady && Chance(0.01f)) Kid.TryUseUltimate(Kid.AimDirection);
+            // String a wire across the way it's looking while it waits (defending a goal).
+            if (RoundManager.Instance.Phase == Phase.Play && Kid.HorizontalSpeed < 0.5f && Chance(0.01f)) Kid.TryUseAbility(Kid.AimDirection);
+        }
+    }
+
+    /// The Boy Scout's Trip Wire: string between two pegs. The first enemy to cross it is
+    /// slowed and shown to everyone for a few seconds. One squirt snaps it.
+    public class TripWire : MonoBehaviour
+    {
+        Team team; Kid owner;
+        Vector3 a, b;
+        float next;
+
+        public static void Make(Vector3 at, Vector3 across, Kid owner)
+        {
+            var go = new GameObject("Trip Wire");
+            go.transform.SetParent(HeroWorld.Root, false);
+            go.transform.position = at;
+            var w = go.AddComponent<TripWire>();
+            w.team = owner.Team; w.owner = owner;
+            float half = Tuning.TripWireWidth * 0.5f;
+            w.a = at + across * half; w.b = at - across * half;
+            foreach (var p in new[] { w.a, w.b })
+                Shapes.BoxOnGround("Peg", p, new Vector3(0.08f, 0.35f, 0.08f), new Color(0.45f, 0.3f, 0.15f), go.transform);
+            var line = Shapes.Box("String", at + Vector3.up * 0.25f, new Vector3(Tuning.TripWireWidth, 0.02f, 0.02f), new Color(0.95f, 0.95f, 0.9f), go.transform, false);
+            line.transform.rotation = Quaternion.LookRotation(Vector3.Cross(across, Vector3.up));
+            var soak = go.AddComponent<Soakable>();
+            soak.Team = owner.Team; soak.Health = 1f;
+            Object.Destroy(go, 60f);
+        }
+
+        void Update()
+        {
+            if (Time.time < next || Net.IsClient) return;
+            next = Time.time + 0.1f;
+            foreach (var k in Kid.All)
+            {
+                if (!k.Alive || k.Team == team) continue;
+                Vector3 p = k.transform.position;
+                Vector3 ab = b - a; ab.y = 0f;
+                Vector3 ap = p - a; ap.y = 0f;
+                float t = Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude);
+                Vector3 near = a + ab * t; near.y = p.y;
+                if (Vector3.Distance(near, p) > 0.6f) continue;
+                k.Slow(Tuning.TripWireSlow, Tuning.TripWireSeconds);
+                k.Reveal(Tuning.TripWireSeconds);
+                HeroWorld.Play(HeroWorld.Sound.Pop, p);
+                Hud.ToastFor(owner, "Trip wire! " + k.DisplayName + " tripped");
+                Hud.ToastFor(k, "You tripped a wire!");
+                Destroy(gameObject);
+                return;
+            }
         }
     }
 
@@ -445,6 +510,7 @@ namespace WaterWars
             soak.Team = Kid.Team; soak.Health = 60f;
             var f = fan.AddComponent<BoxFan>();
             f.Team = Kid.Team;
+            f.Owner = Kid;
             Object.Destroy(fan, 20f);
             return true;
         }
@@ -498,6 +564,7 @@ namespace WaterWars
     public class BoxFan : MonoBehaviour
     {
         public Team Team;
+        public Kid Owner;
         float next;
 
         void Update()
@@ -513,6 +580,17 @@ namespace WaterWars
                 if (Physics.Linecast(p, k.transform.position + Vector3.up, Shapes.ShotMask, QueryTriggerInteraction.Ignore)) continue;
                 k.Dry(2f);   // 8 per second
             }
+            // Dye Raid: pointed at the other crew's laundry (the one in your half), it blows the dye off.
+            var rm = RoundManager.Instance;
+            if (rm != null && rm.Dye != null && Owner != null && !Net.IsClient)
+                foreach (var o in rm.Dye.Objectives)
+                {
+                    if (o.Kind != ObjectiveKind.SoakIt || o.Owner == Team || o.Done) continue;
+                    Vector3 to = o.Center + Vector3.up - p;
+                    if (to.magnitude > 8f || Vector3.Angle(transform.forward, to) > 35f) continue;
+                    // TakeWater rinses at RinseFactor, so ask for enough to take FanRinsePerSecond off.
+                    o.TakeWater(Tuning.FanRinsePerSecond * 0.25f / Tuning.RinseFactor, Owner, false, 0);
+                }
         }
     }
 
@@ -549,15 +627,23 @@ namespace WaterWars
             return null;
         }
 
+        // Beach Umbrella: planted a step in front of her, it stops water from that side.
         public override bool UseAbility(Vector3 aim)
         {
-            foreach (var a in Allies(true))
-                if (Vector3.Distance(a.transform.position, Pos) <= 7f)
-                {
-                    a.Towel = Mathf.Min(75f, a.Towel + 25f);
-                    WaterShots.Splash(Chest(a), new Color(1f, 0.6f, 0.8f), 8, 1.5f);
-                }
-            HeroWorld.Ring(Pos, 7f, new Color(1f, 0.6f, 0.8f), 0.4f);
+            Vector3 flat = new Vector3(aim.x, 0f, aim.z).normalized;
+            Vector3 at = Pos + flat * 1.3f;
+            if (!NavGraph.PathIsClear(Pos, at)) at = Pos + flat * 0.7f;
+            var go = new GameObject("Beach Umbrella");
+            go.transform.SetParent(HeroWorld.Root, false);
+            go.transform.position = at;
+            go.transform.rotation = Quaternion.LookRotation(flat);
+            Shapes.BoxOnGround("Umbrella Pole", at, new Vector3(0.06f, 1.7f, 0.06f), new Color(0.9f, 0.9f, 0.9f), go.transform, false);
+            var canopy = Shapes.Box("Umbrella", at + Vector3.up * 1.05f, new Vector3(2.2f, 1.7f, 0.12f), new Color(1f, 0.45f, 0.65f), go.transform);
+            canopy.transform.rotation = go.transform.rotation;
+            var soak = go.AddComponent<Soakable>();
+            soak.Team = Kid.Team; soak.Health = Tuning.UmbrellaHealth;
+            Object.Destroy(go, Tuning.UmbrellaSeconds);
+            Physics.SyncTransforms();
             return true;
         }
 
@@ -572,14 +658,10 @@ namespace WaterWars
 
         public override void BotFight(Kid target, float distance)
         {
-            if (Chance(0.05f)) Kid.TryUseAbility(Kid.AimDirection);
+            if (Time.time - Kid.LastHitTime < 0.5f && Chance(0.1f)) Kid.TryUseAbility((Chest(target) - Eye).normalized);
             if (Kid.UltReady && Chance(0.15f)) Kid.TryUseUltimate(Kid.AimDirection);
         }
 
-        public override void BotIdle()
-        {
-            if (RoundManager.Instance.Phase == Phase.Play && Chance(0.01f)) Kid.TryUseAbility(Kid.AimDirection);
-        }
     }
 
     // =========================================================================
@@ -617,13 +699,13 @@ namespace WaterWars
             return 0f;
         }
 
-        // Sunscreen Slather: the teammate you're looking at, or yourself.
+        // Kiddie Pool: set down a pool. Teammates standing in it refill their water.
         public override bool UseAbility(Vector3 aim)
         {
-            var who = AllyNearCrosshair(aim, 6f, 25f) ?? Kid;
-            who.Sunscreen = 40f;
-            WaterShots.Splash(Chest(who), new Color(1f, 0.95f, 0.8f), 10, 1.5f);
-            Hud.ToastFor(Kid, who == Kid ? "Sunscreen on you" : "Sunscreen on " + who.DisplayName);
+            Vector3 flat = new Vector3(aim.x, 0f, aim.z).normalized;
+            Vector3 at = Pos + flat * 1.5f;
+            if (!NavGraph.SpotIsFree(at)) at = Pos;
+            KiddiePool.Make(at, Kid.Team);
             return true;
         }
 
@@ -635,13 +717,59 @@ namespace WaterWars
 
         public override void BotFight(Kid target, float distance)
         {
-            if (Kid.Sunscreen <= 0f && Chance(0.1f)) Kid.TryUseAbility(Kid.AimDirection);
+            if (Kid.Current.Ammo == 0 && Chance(0.2f)) Kid.TryUseAbility(-Kid.AimDirection);
             if (Kid.UltReady && Kid.Soak > 30f && Chance(0.3f)) Kid.TryUseUltimate(Kid.AimDirection);
         }
 
         public override void BotIdle()
         {
-            if (RoundManager.Instance.Phase == Phase.Play && Kid.Sunscreen <= 0f && Chance(0.01f)) Kid.TryUseAbility(-Kid.AimDirection);
+            if (RoundManager.Instance.Phase == Phase.Play && Kid.UsesTanks && Kid.ClearTank < Tuning.TankUnits * 0.3f && Chance(0.02f)) Kid.TryUseAbility(-Kid.AimDirection);
+        }
+    }
+
+    /// Mama's Boy's Kiddie Pool: teammates standing in it refill their clear water (or, outside
+    /// Dye Raid, their toys). Water can't hurt a pool: enemies shove it over (the Bully) or wait it out.
+    public class KiddiePool : MonoBehaviour
+    {
+        Team team;
+        float next;
+
+        public static void Make(Vector3 at, Team team)
+        {
+            var go = new GameObject("Kiddie Pool");
+            go.transform.SetParent(HeroWorld.Root, false);
+            go.transform.position = at;
+            float d = Tuning.KiddiePoolRadius * 2f * 0.6f;
+            var tub = Shapes.Blob("Pool Tub", at + Vector3.up * 0.12f, 1f, Shapes.Mat(new Color(0.35f, 0.7f, 1f)));
+            tub.transform.SetParent(go.transform, true);
+            tub.transform.localScale = new Vector3(d, 0.25f, d);
+            var water = Shapes.Blob("Pool Water", at + Vector3.up * 0.22f, 1f, Shapes.WaterMat(WaterShots.WaterLook));
+            water.transform.SetParent(go.transform, true);
+            water.transform.localScale = new Vector3(d * 0.9f, 0.08f, d * 0.9f);
+            var p = go.AddComponent<KiddiePool>();
+            p.team = team;
+            var soak = go.AddComponent<Soakable>();
+            soak.Team = team; soak.Health = 9999f;   // only a shove knocks it over
+            HeroWorld.Play(HeroWorld.Sound.Pop, at);
+            Object.Destroy(go, Tuning.KiddiePoolSeconds);
+        }
+
+        void Update()
+        {
+            if (Time.time < next || Net.IsClient) return;
+            next = Time.time + 0.25f;
+            foreach (var k in Kid.All)
+            {
+                if (!k.Alive || k.Team != team) continue;
+                Vector3 d = k.transform.position - transform.position; d.y = 0f;
+                if (d.magnitude > Tuning.KiddiePoolRadius) continue;
+                if (Kid.UsesTanks) k.ClearTank = Mathf.Min(Tuning.TankUnits - k.DyeTank, k.ClearTank + Tuning.KiddiePoolPerSecond * 0.25f);
+                else
+                {
+                    foreach (var toy in new[] { k.Primary, k.Sidearm })
+                        if (toy != null && toy.Ammo < toy.Def.TankShots) toy.Ammo++;
+                }
+            }
         }
     }
 
@@ -655,11 +783,18 @@ namespace WaterWars
         // Phone Call: reveal the enemy closest to your crosshair for 3 s.
         public override bool UseAbility(Vector3 aim)
         {
+            // Dye Raid: anyone who just put dye on your crew's goals gets told on too.
+            int dyers = 0;
+            foreach (var d in Enemies())
+                if (Time.time - d.LastDyedGoalAt < Tuning.PhoneCallDyerSeconds) { d.Reveal(3f); dyers++; }
             var e = EnemyNearCrosshair(aim, 80f, 60f, false);
-            if (e == null) { Hud.ToastFor(Kid, "Nobody to call that way"); return false; }
-            e.Reveal(3f);
-            HeroWorld.Play(HeroWorld.Sound.Ring, e.transform.position);
-            Hud.ToastFor(Kid, "Ring ring! " + e.DisplayName + " revealed");
+            if (e == null && dyers == 0) { Hud.ToastFor(Kid, "Nobody to call that way"); return false; }
+            if (e != null)
+            {
+                e.Reveal(3f);
+                HeroWorld.Play(HeroWorld.Sound.Ring, e.transform.position);
+            }
+            Hud.ToastFor(Kid, "Ring ring! " + (e != null ? e.DisplayName + " revealed" : "") + (dyers > 0 ? (e != null ? ", plus " : "") + dyers + " caught dyeing" : ""));
             return true;
         }
 

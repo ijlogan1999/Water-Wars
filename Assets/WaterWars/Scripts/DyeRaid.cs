@@ -107,7 +107,7 @@ namespace WaterWars
         public override void TakeWater(float soak, Kid shooter, bool dye, int part)
         {
             if (Done || shooter == null || Net.IsClient) return;
-            if (dye && shooter.Team == Owner) amount += soak;
+            if (dye && shooter.Team == Owner) { amount += soak; shooter.LastDyedGoalAt = Time.time; }
             else if (!dye && shooter.Team != Owner) amount -= soak * Tuning.RinseFactor;   // the other crew rinses it
             else return;
             amount = Mathf.Clamp(amount, 0f, Tuning.SoakItNeeds);
@@ -195,6 +195,7 @@ namespace WaterWars
             if (Done || shooter == null || Net.IsClient || part < 0 || part >= Count) return;
             if (!dye || shooter.Team != Owner || fill[part] >= 1f) return;
             fill[part] = Mathf.Min(1f, fill[part] + soak / Tuning.BucketNeeds);
+            shooter.LastDyedGoalAt = Time.time;
             lastHit[part] = Time.time;
             if (fill[part] >= 1f && Tipped == Count)
             {
