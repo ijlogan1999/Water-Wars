@@ -344,6 +344,7 @@ namespace WaterWars
                 map.AttackerCurb.Add(map.AttackerSpawns[i] + Vector3.right * 0.01f);
                 map.DefenderCurb.Add(map.DefenderSpawns[i] + Vector3.right * 0.01f);
             }
+            ArtKit.DressMap(root);   // Blender models over the grey boxes (see ArtKit.cs)
             return map;
         }
 
@@ -615,6 +616,7 @@ namespace WaterWars
         // A house you can't go inside: a body, a pointy roof, a door and windows on the street side (-Z).
         static void BuildHouse(Transform root, string name, Vector3 bottomCenter, Vector3 size, Color wall)
         {
+            int first = root.childCount;
             Shapes.BoxOnGround(name + " Walls", bottomCenter, size, wall, root);
             // the roof's ridge runs the long way: side to side on a wide house, front to back on a deep one
             bool deep = size.z > size.x;
@@ -630,6 +632,10 @@ namespace WaterWars
                 if (size.y > 7f)   // two-storey houses get an upstairs window
                     Shapes.Box(name + " Window Up", bottomCenter + new Vector3(i * size.x * 0.28f, size.y * 0.66f, face), new Vector3(2f, 1.2f, 0.05f), DarkWindow, root, false);
             }
+            // The Blender house for this footprint, painted this house's color (see ArtKit.cs).
+            string model = ArtKit.HouseFor(size.x, size.z, size.y > 7f);
+            if (model != null)
+                ArtKit.Tint(ArtKit.Dress(root, model, bottomCenter, size, true, 0f, first), "Siding", wall);
         }
 
         // An open garage you CAN go inside. The big door faces -Z (the street).

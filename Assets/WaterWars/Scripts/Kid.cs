@@ -252,6 +252,9 @@ namespace WaterWars
             toy.transform.localPosition = new Vector3(0.3f, 1.15f, 0.35f);
             kid.heldToy = toy.transform;
 
+            kid.look = KidLook.Attach(kid, legs.GetComponent<Renderer>(), body.GetComponent<Renderer>(), head.GetComponent<Renderer>(),
+                bandana.GetComponent<Renderer>(), cap.GetComponent<Renderer>());
+
             if (isPlayer) kid.SetLocalView(true);
             kid.bodyParts = new HashSet<Renderer>(model.GetComponentsInChildren<Renderer>(true));
 
@@ -260,6 +263,14 @@ namespace WaterWars
         }
 
         HashSet<Renderer> bodyParts;
+        KidLook look;
+        /// Count these (made after the kid, like the toy in its hand) as part of every kid's body,
+        /// so online play doesn't send them as extras.
+        public void AddBodyParts(GameObject g)
+        {
+            if (bodyParts == null) return;
+            foreach (var r in g.GetComponentsInChildren<Renderer>(true)) bodyParts.Add(r);
+        }
         /// True for the shapes every kid is made of (not extras a hero adds, like Max the dog).
         public bool IsBodyPart(Renderer r) { return bodyParts.Contains(r); }
 
@@ -312,7 +323,11 @@ namespace WaterWars
             e.y = Mathf.MoveTowards(e.y, eyeHeight, Time.deltaTime * 6f);
             Eye.localPosition = e;
 
-            if (heldToy != null)
+            if (look != null && look.ShowToy(Current.Def, heldToy))
+            {
+                // the Blender toy is showing (KidLook)
+            }
+            else if (heldToy != null)
             {
                 var r = heldToy.GetComponent<Renderer>();
                 if (r != null) r.sharedMaterial = Shapes.Mat(Current.Def.ViewColor);

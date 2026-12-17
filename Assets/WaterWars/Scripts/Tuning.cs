@@ -178,6 +178,9 @@ namespace WaterWars
         public const float FanRinsePerSecond = 8f;      // Mama Logan: the fan rinses dye off laundry in front of it
         public const float PhoneCallDyerSeconds = 4f;   // Tattle Tale: who dyed your goals this recently gets revealed
 
+        // ---- Looks --------------------------------------------------------------
+        public const bool UseModels = true;   // false = the old grey boxes (handy to check what you hide behind)
+
         // ---- Controller (console and PC pads) -------------------------------
         public const float PadDeadZone = 0.15f;             // right stick: ignore tiny pushes
         public const float PadLookCurve = 2f;               // 1 = straight line, 2 = finer near the middle

@@ -251,6 +251,12 @@ namespace WaterWars
             holder.SetParent(viewToy, false);
             holder.localPosition = offset;
             float len = def.ViewLength;
+            var model = ArtKit.Toy(holder, def, len * 1.15f);
+            if (model != null)
+            {
+                foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return;
+            }
             Part(holder, "Grip", new Vector3(0f, -0.07f, -0.02f), new Vector3(0.05f, 0.12f, 0.06f), def.ViewColor * 0.7f);
             Part(holder, "Body", new Vector3(0f, 0f, len * 0.25f), new Vector3(0.08f, 0.08f, len * 0.6f), def.ViewColor);
             Part(holder, "Barrel", new Vector3(0f, 0.01f, len * 0.65f), new Vector3(0.035f, 0.035f, len * 0.4f), def.ViewColor * 0.8f);
