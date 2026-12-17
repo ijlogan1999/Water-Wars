@@ -55,6 +55,7 @@ namespace WaterWars
             go.transform.localRotation = Quaternion.Euler(0f, KidYaw, 0f);
             go.transform.localScale = Vector3.one;
             foreach (var c in go.GetComponentsInChildren<Collider>()) Destroy(c);
+            ArtKit.Finish(go);
 
             Bounds b = ArtKit.LocalBounds(kid.Model, go);
             if (b.size.y < 0.01f) { Destroy(go); return null; }

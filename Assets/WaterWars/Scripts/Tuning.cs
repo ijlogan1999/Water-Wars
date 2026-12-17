@@ -180,6 +180,17 @@ namespace WaterWars
 
         // ---- Looks --------------------------------------------------------------
         public const bool UseModels = true;   // false = the old grey boxes (handy to check what you hide behind)
+        // The camera's final touch (PostLook.cs). Change these and press Play to see.
+        public const bool UsePostLook = true;    // false = off
+        public const float GlowThreshold = 1.0f; // how bright something must be to glow (lower = more glow)
+        public const float GlowStrength = 0.35f;
+        public const float Exposure = 1.15f;     // overall brightness
+        public const float Contrast = 1.08f;
+        public const float Saturation = 1.15f;   // 1 = as is, more = more colorful
+        public const float Vignette = 0.35f;     // darker corners (0 = none)
+        public static readonly UnityEngine.Color LightTint = new UnityEngine.Color(1.04f, 1.0f, 0.94f);   // warm lights
+        public static readonly UnityEngine.Color ShadowTint = new UnityEngine.Color(0.94f, 0.97f, 1.05f); // cool shadows
+        public const bool UseSky = true;          // a proper sky with a sun in it
 
         // ---- Controller (console and PC pads) -------------------------------
         public const float PadDeadZone = 0.15f;             // right stick: ignore tiny pushes

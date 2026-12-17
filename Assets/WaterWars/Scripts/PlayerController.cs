@@ -60,6 +60,7 @@ namespace WaterWars
             Cam.nearClipPlane = 0.05f;
             camGo.AddComponent<AudioListener>();
             camGo.tag = "MainCamera";
+            camGo.AddComponent<PostLook>();
             if (RenderSettings.skybox == null)
             {
                 // No sky in this scene: paint a plain summer-sky color behind everything.

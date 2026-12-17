@@ -53,6 +53,7 @@ namespace WaterWars
             go.transform.localRotation = Quaternion.Euler(0f, ModelYaw + yaw, 0f);
             go.transform.localScale = Vector3.one;
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);   // the grey boxes do the colliding
+            Finish(go);
 
             // How big is it, measured in the pivot's space?
             Bounds b = LocalBounds(pivot, go);
@@ -69,6 +70,42 @@ namespace WaterWars
             foreach (var r in go.GetComponentsInChildren<Renderer>())
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             return go;
+        }
+
+        // ---- Materials: matte walls and grass, shiny glass, water and plastic --------
+        static readonly Dictionary<Material, Material> finished = new Dictionary<Material, Material>();
+
+        /// How shiny a model's material should be, by its name (set in the Blender scripts).
+        static float ShineFor(string n)
+        {
+            if (n.StartsWith("Glass") || n.StartsWith("Window") || n.StartsWith("Tank") || n.StartsWith("Water")) return 0.85f;
+            if (n.StartsWith("Paint") || n.StartsWith("Main") || n.StartsWith("Gem") || n.StartsWith("Soda")
+                || n.StartsWith("Accent") || n.StartsWith("Trim") || n.StartsWith("Cab") || n.StartsWith("Bumper")) return 0.6f;
+            return 0.08f;   // wood, siding, roofs, leaves, cloth: matte
+        }
+
+        /// Swap the model's imported materials for ones with the right shine (shared between copies).
+        public static void Finish(GameObject go)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null) continue;
+                    Material f;
+                    if (!finished.TryGetValue(m, out f) || f == null)
+                    {
+                        f = new Material(m) { name = m.name };
+                        Shapes.SetShine(f, ShineFor(m.name));
+                        if (f.HasProperty("_Metallic")) f.SetFloat("_Metallic", 0f);
+                        finished[m] = f;
+                    }
+                    mats[i] = f;
+                }
+                r.sharedMaterials = mats;
+            }
         }
 
         /// Give every material whose name starts with `slot` (e.g. "Siding") this color.
@@ -146,6 +183,7 @@ namespace WaterWars
             go.transform.localRotation = Quaternion.Euler(0f, ToyYaw, 0f);
             go.transform.localScale = Vector3.one;
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            Finish(go);
             Bounds b = LocalBounds(parent, go);
             float longest = Mathf.Max(b.size.z, Mathf.Max(b.size.x, b.size.y));
             if (longest > 0.01f) go.transform.localScale = Vector3.one * (Mathf.Max(0.12f, length) / longest);
