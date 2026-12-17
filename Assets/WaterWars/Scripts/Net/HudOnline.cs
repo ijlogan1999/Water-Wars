@@ -65,7 +65,7 @@ namespace WaterWars
         void DrawOnlineButton(Rect r)
         {
             string text = !Net.Online ? "Play with friends" : Net.IsHost ? "Online: hosting (" + Net.Game.FriendCount + " joined)" : "Online: in a friend's game";
-            if (GUI.Button(r, text, button)) OnlineMenuOpen = true;
+            if (PadNav.Button(r, text, button)) OnlineMenuOpen = true;
         }
 
         // ---- The "Play with friends" menu --------------------------------------------------
@@ -93,10 +93,10 @@ namespace WaterWars
             {
                 Label(new Rect(x, y, inner, 60 * s), Net.Game.State, small);
                 y += 64 * s;
-                if (GUI.Button(new Rect(x, y, 300 * s, row), "Leave this game", button)) Net.Leave("You left the game.");
+                if (PadNav.Button(new Rect(x, y, 300 * s, row), "Leave this game", button)) Net.Leave("You left the game.");
             }
 
-            if (GUI.Button(new Rect(r.xMax - 224 * s, r.yMax - row - 14 * s, 200 * s, row), "Close", button)) OnlineMenuOpen = false;
+            if (PadNav.Button(new Rect(r.xMax - 224 * s, r.yMax - row - 14 * s, 200 * s, row), "Close", button)) OnlineMenuOpen = false;
         }
 
         float DrawOnlineOffline(float x, float y, float inner, float row)
@@ -112,14 +112,14 @@ namespace WaterWars
             }
             else
             {
-                if (GUI.Button(new Rect(x, y, 380 * s, row), "Host a game for Steam friends", button))
+                if (PadNav.Button(new Rect(x, y, 380 * s, row), "Host a game for Steam friends", button))
                     Net.Host(new SteamTransport());
                 y += row + 10 * s;
                 int shown = 0;
                 foreach (var f in SteamTransport.OnlineFriends())
                 {
                     if (f.Lobby == 0 || shown >= 4) continue;
-                    if (GUI.Button(new Rect(x, y, 380 * s, row), "Join " + f.Name, button))
+                    if (PadNav.Button(new Rect(x, y, 380 * s, row), "Join " + f.Name, button))
                         Net.Join(new SteamTransport(), f.Lobby.ToString());
                     y += row + 6 * s;
                     shown++;
@@ -142,12 +142,12 @@ namespace WaterWars
             y += 34 * s;
             Label(new Rect(x, y + 8 * s, 150 * s, 30 * s), "Your name", small);
             directName = GUI.TextField(new Rect(x + 150 * s, y, 230 * s, row), directName, 18, field);
-            if (GUI.Button(new Rect(x + 400 * s, y, 300 * s, row), "Host a direct game", button))
+            if (PadNav.Button(new Rect(x + 400 * s, y, 300 * s, row), "Host a direct game", button))
                 Net.Host(new LanTransport { PlayerName = directName });
             y += row + 10 * s;
             Label(new Rect(x, y + 8 * s, 150 * s, 30 * s), "Host's address", small);
             joinAddress = GUI.TextField(new Rect(x + 150 * s, y, 230 * s, row), joinAddress, 40, field);
-            if (GUI.Button(new Rect(x + 400 * s, y, 300 * s, row), "Join that address", button))
+            if (PadNav.Button(new Rect(x + 400 * s, y, 300 * s, row), "Join that address", button))
                 Net.Join(new LanTransport { PlayerName = directName }, joinAddress);
             y += row + 10 * s;
             Label(new Rect(x, y, inner, 56 * s), "127.0.0.1 means \"this same PC\". Start the host first, then join from the second copy.", small);
@@ -173,7 +173,7 @@ namespace WaterWars
                     if (shown >= 8) break;
                     var br = new Rect(x + col * (inner * 0.5f), y, inner * 0.5f - 10 * s, row);
                     bool invited = invitedAt.ContainsKey(f.Id.m_SteamID) && Time.unscaledTime - invitedAt[f.Id.m_SteamID] < 5f;
-                    if (GUI.Button(br, invited ? "Invited " + f.Name : "Invite " + f.Name, button) && steam.Invite(f.Id))
+                    if (PadNav.Button(br, invited ? "Invited " + f.Name : "Invite " + f.Name, button) && steam.Invite(f.Id))
                         invitedAt[f.Id.m_SteamID] = Time.unscaledTime;
                     shown++;
                     if (++col == 2) { col = 0; y += row + 6 * s; }
@@ -183,7 +183,7 @@ namespace WaterWars
             }
 #endif
             y += 10 * s;
-            if (GUI.Button(new Rect(x, y, 300 * s, row), "Stop hosting", button)) Net.Leave("You stopped hosting. Bots took your friends' places.");
+            if (PadNav.Button(new Rect(x, y, 300 * s, row), "Stop hosting", button)) Net.Leave("You stopped hosting. Bots took your friends' places.");
             return y + row;
         }
 
@@ -214,7 +214,7 @@ namespace WaterWars
 
             float bw = 330 * s, bh = 62 * s, by = r.y + (h - bh) * 0.5f;
             string other = TeamInfo.Name(TeamInfo.Other(rm.Player.Team));
-            if (GUI.Button(new Rect(Screen.width - 2 * bw - 40 * s, by, bw, bh), "Switch to the " + other, button))
+            if (PadNav.Button(new Rect(Screen.width - 2 * bw - 40 * s, by, bw, bh), "Switch to the " + other, button))
             {
                 if (Net.IsClient) Net.Game.SendCommand(NetCommand.SwitchCrew, 0);
                 else if (!Net.Game.HostSwitchCrew(rm.Player)) Toast("The " + other + " has no free spot");
@@ -222,7 +222,7 @@ namespace WaterWars
             var startRect = new Rect(Screen.width - bw - 20 * s, by, bw, bh);
             if (Net.IsHost)
             {
-                if (GUI.Button(startRect, "START THE MATCH", button)) rm.StartMatch();
+                if (PadNav.Button(startRect, "START THE MATCH", button)) rm.StartMatch();
             }
             else Label(startRect, "Waiting for the host\nto start the match", center);
         }

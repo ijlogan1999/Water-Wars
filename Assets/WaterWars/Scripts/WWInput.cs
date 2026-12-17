@@ -1,6 +1,19 @@
 // WWInput.cs
 // ---------------------------------------------------------------------------
-// One small place that reads the keyboard and mouse.
+// One small place that reads the keyboard, mouse and controller.
+//
+// CONTROLLER (Xbox / PlayStation / Switch Pro pads, through Unity's Input System):
+//   Left stick   move (push it part way to walk)     Right stick  look
+//   RT / R2      squirt                              LT / L2      scope / sidearm extra
+//   A / Cross    jump                                B / Circle   crouch (hold)
+//   X / Square   tap: reload, hold: grab / plant / refill
+//   Y / Triangle hero ultimate (in the allowance phase: buy menu)
+//   LB / L1      hero ability                        RB / R1      hero action
+//   D-pad up     water balloon                       D-pad down   drop
+//   D-pad left   main toy                            D-pad right  sidearm
+//   R3 (click)   Dye Raid: swap nozzle / pick dye    L3 (hold)    walk
+//   Start        menu                                View / Share scoreboard (hold)
+//   In menus:    D-pad or left stick moves, A picks, B goes back.
 //
 // Unity has two ways to read input: the old "Input Manager" and the newer
 // "Input System" package. Depending on your project settings, only one of
@@ -59,12 +72,117 @@ namespace WaterWars
             }
         }
 
-        public static bool Held(WWKey k) { return Keyboard.current != null && Keyboard.current[ToKey(k)].isPressed; }
-        public static bool Pressed(WWKey k) { return Keyboard.current != null && Keyboard.current[ToKey(k)].wasPressedThisFrame; }
-        public static bool FireHeld() { return Mouse.current != null && Mouse.current.leftButton.isPressed; }
-        public static bool FirePressed() { return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame; }
-        public static bool AimHeld() { return Mouse.current != null && Mouse.current.rightButton.isPressed; }
-        public static bool AimPressed() { return Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame; }
+
+        // ---- Controller -------------------------------------------------
+        /// True when the last thing you touched was the controller (menus then show a
+        /// highlighted button, and aim assist is on).
+        public static bool PadActive { get; private set; }
+        static int padFrame = -1;
+        static float xDownAt = -1f;
+        static bool xTapped;
+
+        static Gamepad Pad { get { return Gamepad.current; } }
+
+        /// Once a frame: notice which device you're using, and turn X taps into reloads.
+        static void PadTick()
+        {
+            if (padFrame == Time.frameCount) return;
+            padFrame = Time.frameCount;
+            var p = Pad;
+            if (p != null)
+            {
+                bool touched = p.leftStick.ReadValue().sqrMagnitude > 0.1f || p.rightStick.ReadValue().sqrMagnitude > 0.1f
+                    || p.rightTrigger.isPressed || p.leftTrigger.isPressed || p.buttonSouth.isPressed || p.buttonEast.isPressed
+                    || p.buttonWest.isPressed || p.buttonNorth.isPressed || p.startButton.isPressed || p.dpad.ReadValue().sqrMagnitude > 0.1f;
+                if (touched) PadActive = true;
+                xTapped = false;
+                if (p.buttonWest.wasPressedThisFrame) xDownAt = Time.unscaledTime;
+                if (p.buttonWest.wasReleasedThisFrame && xDownAt >= 0f && Time.unscaledTime - xDownAt < Tuning.PadTapSeconds) xTapped = true;
+            }
+            if ((Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 4f) || (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame))
+                PadActive = false;
+        }
+
+        static bool PadHeld(WWKey k)
+        {
+            var p = Pad; if (p == null) return false;
+            Vector2 m = p.leftStick.ReadValue();
+            switch (k)
+            {
+                case WWKey.W: return m.y > 0.5f;
+                case WWKey.S: return m.y < -0.5f;
+                case WWKey.D: return m.x > 0.5f;
+                case WWKey.A: return m.x < -0.5f;
+                case WWKey.LeftShift: return p.leftStickButton.isPressed || (m.magnitude > 0.2f && m.magnitude < Tuning.PadWalkBelow);
+                case WWKey.Space: return p.buttonSouth.isPressed;
+                case WWKey.LeftCtrl: return p.buttonEast.isPressed;
+                case WWKey.E: return p.buttonWest.isPressed && Time.unscaledTime - xDownAt >= Tuning.PadTapSeconds;
+                case WWKey.Tab: return p.selectButton.isPressed;
+                default: return false;
+            }
+        }
+
+        static bool PadPressed(WWKey k)
+        {
+            var p = Pad; if (p == null) return false;
+            PadTick();
+            switch (k)
+            {
+                case WWKey.Space: return p.buttonSouth.wasPressedThisFrame;
+                case WWKey.R: return xTapped;
+                case WWKey.Q: return p.leftShoulder.wasPressedThisFrame;
+                case WWKey.V: return p.rightShoulder.wasPressedThisFrame;
+                case WWKey.X: case WWKey.B: return p.buttonNorth.wasPressedThisFrame;
+                case WWKey.F: return p.dpad.up.wasPressedThisFrame;
+                case WWKey.G: return p.dpad.down.wasPressedThisFrame;
+                case WWKey.Alpha1: return p.dpad.left.wasPressedThisFrame;
+                case WWKey.Alpha2: return p.dpad.right.wasPressedThisFrame;
+                case WWKey.Z: case WWKey.F2: return p.rightStickButton.wasPressedThisFrame;
+                case WWKey.Escape: return p.startButton.wasPressedThisFrame;
+                default: return false;
+            }
+        }
+
+        /// Right stick look this frame, in degrees (already scaled by time and the response curve).
+        public static Vector2 PadLook()
+        {
+            var p = Pad; if (p == null) return Vector2.zero;
+            PadTick();
+            Vector2 v = p.rightStick.ReadValue();
+            float m = v.magnitude;
+            if (m < Tuning.PadDeadZone) return Vector2.zero;
+            float t = Mathf.Clamp01((m - Tuning.PadDeadZone) / (1f - Tuning.PadDeadZone));
+            float speed = Mathf.Pow(t, Tuning.PadLookCurve) * Tuning.PadLookDegreesPerSecond;
+            // Full tilt held for a moment turns faster, so you can spin round.
+            if (t > 0.95f) { fullTilt += Time.deltaTime; speed *= 1f + Mathf.Clamp01((fullTilt - 0.25f) / 0.4f) * (Tuning.PadTurnBoost - 1f); }
+            else fullTilt = 0f;
+            return v / m * speed * Time.deltaTime;
+        }
+        static float fullTilt;
+
+        /// Menus: which way the D-pad or left stick was just pushed (one step at a time).
+        public static Vector2Int PadMenuMove()
+        {
+            var p = Pad; if (p == null) return Vector2Int.zero;
+            Vector2 d = p.dpad.ReadValue() + p.leftStick.ReadValue();
+            Vector2Int want = Mathf.Abs(d.x) > Mathf.Abs(d.y)
+                ? new Vector2Int(d.x > 0.5f ? 1 : d.x < -0.5f ? -1 : 0, 0)
+                : new Vector2Int(0, d.y > 0.5f ? -1 : d.y < -0.5f ? 1 : 0);   // screen rows go down
+            if (want == Vector2Int.zero) { menuHeld = Vector2Int.zero; return want; }
+            if (want != menuHeld) { menuHeld = want; menuNext = Time.unscaledTime + 0.4f; return want; }
+            if (Time.unscaledTime >= menuNext) { menuNext = Time.unscaledTime + 0.12f; return want; }
+            return Vector2Int.zero;
+        }
+        static Vector2Int menuHeld; static float menuNext;
+        public static bool PadMenuPick() { return Pad != null && Pad.buttonSouth.wasPressedThisFrame; }
+        public static bool PadMenuBack() { return Pad != null && Pad.buttonEast.wasPressedThisFrame; }
+
+        public static bool Held(WWKey k) { PadTick(); return (Keyboard.current != null && Keyboard.current[ToKey(k)].isPressed) || PadHeld(k); }
+        public static bool Pressed(WWKey k) { PadTick(); return (Keyboard.current != null && Keyboard.current[ToKey(k)].wasPressedThisFrame) || PadPressed(k); }
+        public static bool FireHeld() { return (Mouse.current != null && Mouse.current.leftButton.isPressed) || (Pad != null && Pad.rightTrigger.isPressed); }
+        public static bool FirePressed() { return (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) || (Pad != null && Pad.rightTrigger.wasPressedThisFrame); }
+        public static bool AimHeld() { return (Mouse.current != null && Mouse.current.rightButton.isPressed) || (Pad != null && Pad.leftTrigger.isPressed); }
+        public static bool AimPressed() { return (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame) || (Pad != null && Pad.leftTrigger.wasPressedThisFrame); }
         // The new system reports mouse movement in pixels; scale it to feel like the old system.
         public static Vector2 MouseDelta() { return Mouse.current != null ? Mouse.current.delta.ReadValue() * 0.05f : Vector2.zero; }
 #else
@@ -109,6 +227,12 @@ namespace WaterWars
         public static bool AimHeld() { return Input.GetMouseButton(1); }
         public static bool AimPressed() { return Input.GetMouseButtonDown(1); }
         public static Vector2 MouseDelta() { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")); }
+        // Controllers need the Input System package (Unity 6 projects have it on by default).
+        public static bool PadActive { get { return false; } }
+        public static Vector2 PadLook() { return Vector2.zero; }
+        public static Vector2Int PadMenuMove() { return Vector2Int.zero; }
+        public static bool PadMenuPick() { return false; }
+        public static bool PadMenuBack() { return false; }
 #endif
     }
 }

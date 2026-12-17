@@ -85,6 +85,37 @@ screen.
 | Esc | Free the mouse, settings, restart |
 | [ and ] | Mouse sensitivity down / up |
 
+### Controller (Xbox, PlayStation or Switch Pro pad plugged into the PC)
+
+Just plug it in; the game switches to it the moment you touch it, and back to the
+mouse when you move the mouse.
+
+| Button | What it does |
+| --- | --- |
+| Left stick | Move (push it part way to walk) |
+| Right stick | Look (hold it all the way over to spin faster) |
+| RT / R2 | Squirt |
+| LT / L2 | Scope in, or your sidearm's extra |
+| A / Cross | Jump |
+| B / Circle | Crouch (hold). In menus: back |
+| X / Square | Tap: reload. Hold: grab, plant, refill at a spigot |
+| Y / Triangle | Hero ultimate. In the allowance phase: buy menu |
+| LB / L1 | Hero ability |
+| RB / R1 | Hero action |
+| D-pad up / down | Water balloon / drop |
+| D-pad left / right | Main toy / sidearm |
+| R3 (click the right stick) | Dye Raid: swap nozzle, or pick how much dye to carry |
+| L3 (hold) | Walk |
+| Start / Options | Menu |
+| View / Share (hold) | Scoreboard |
+| In any menu | D-pad or left stick moves the yellow outline, A presses |
+
+Aim assist is on for the controller only (never the mouse): over an enemy you can
+see, your aim slows down and drifts with them a little while you move or turn. It
+never aims for you when you hold still. Turn it off or change it in `Tuning.cs`
+(`AimAssist...`). The Esc menu's Slower / Faster buttons change controller look
+speed too.
+
 ## 5. What's in the prototype
 
 * **Dye Raid (the main mode now).** Both crews attack at the same time. Each

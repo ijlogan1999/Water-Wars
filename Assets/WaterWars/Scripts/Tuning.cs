@@ -165,6 +165,20 @@ namespace WaterWars
         public const float CrouchHeight = 1.2f;
         public const float DefaultMouseSensitivity = 2f;
 
+        // ---- Controller (console and PC pads) -------------------------------
+        public const float PadDeadZone = 0.15f;             // right stick: ignore tiny pushes
+        public const float PadLookCurve = 2f;               // 1 = straight line, 2 = finer near the middle
+        public const float PadLookDegreesPerSecond = 210f;  // full tilt turn speed
+        public const float PadTurnBoost = 1.6f;             // full tilt held 0.25 s turns this much faster (spin round)
+        public const float PadWalkBelow = 0.6f;             // left stick pushed less than this = walk
+        public const float PadTapSeconds = 0.25f;           // X shorter than this = reload, longer = grab / plant
+        // Aim assist (controller only, never mouse). Near an enemy you can see:
+        public const bool AimAssist = true;
+        public const float AimAssistDegrees = 6f;           // how close to your crosshair an enemy must be
+        public const float AimAssistRange = 40f;            // meters
+        public const float AimAssistSlowdown = 0.55f;       // look speed over an enemy (1 = no slowdown)
+        public const float AimAssistPull = 0.3f;            // while you move or turn, your aim follows them this much
+
         // ---- Camera --------------------------------------------------------
         // How wide the camera lens is, measured top to bottom, in degrees.
         // 74 gives about 106 degrees side to side on a widescreen, the same as

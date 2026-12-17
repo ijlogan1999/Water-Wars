@@ -31,6 +31,7 @@ namespace WaterWars
     public class PlayerController : MonoBehaviour
     {
         public static float MouseSensitivity = Tuning.DefaultMouseSensitivity;
+        public static float PadSensitivity = 1f;   // controller look speed (Esc menu: Slower / Faster changes both)
 
         public Camera Cam { get; private set; }
         public bool BuyMenuOpen;
@@ -102,8 +103,10 @@ namespace WaterWars
             if (kid.TeleportCount != seenTeleports) { seenTeleports = kid.TeleportCount; yaw = transform.eulerAngles.y; pitch = 0f; }
 
             // ---- Menus and the mouse cursor ---------------------------------
+            PadNav.Tick();   // controller: move the highlight between menu buttons
             bool typing = Hud.OnlineMenuOpen;   // typing an address: letters aren't hotkeys
             if (WWInput.Pressed(WWKey.Escape)) { CursorFree = !CursorFree; BuyMenuOpen = false; Hud.OnlineMenuOpen = false; }
+            if (WWInput.PadMenuBack() && (CursorFree || BuyMenuOpen || Hud.OnlineMenuOpen)) { CursorFree = false; BuyMenuOpen = false; Hud.OnlineMenuOpen = false; }
             if (WWInput.Pressed(WWKey.B) && rm.Phase == Phase.Buy && kid.Alive && !typing) BuyMenuOpen = !BuyMenuOpen;
             if (rm.Phase != Phase.Buy) BuyMenuOpen = false;
             if (WWInput.Pressed(WWKey.Enter) && !typing) rm.SkipBuyPhase();
@@ -131,6 +134,9 @@ namespace WaterWars
                 float wantFov = zoomed ? def.ZoomFov : Tuning.FieldOfView;
                 Cam.fieldOfView = Mathf.MoveTowards(Cam.fieldOfView, wantFov, Time.deltaTime * 400f);
                 Vector2 look = WWInput.MouseDelta() * MouseSensitivity * (Cam.fieldOfView / Tuning.FieldOfView);
+                Vector2 padLook = WWInput.PadLook() * PadSensitivity * (Cam.fieldOfView / Tuning.FieldOfView);
+                if (WWInput.PadActive && Tuning.AimAssist) padLook = AimAssist(padLook);
+                look += padLook;
                 yaw += look.x;
                 pitch = Mathf.Clamp(pitch - look.y, -88f, 88f);
                 // Disoriented (barked at, shoved): your view sways on its own.
@@ -176,6 +182,43 @@ namespace WaterWars
             // ---- Settings: [ and ] change mouse sensitivity ---------------------
             if (WWInput.Pressed(WWKey.LeftBracket)) MouseSensitivity = Mathf.Max(0.2f, MouseSensitivity - 0.2f);
             if (WWInput.Pressed(WWKey.RightBracket)) MouseSensitivity += 0.2f;
+        }
+
+        /// Controller aim assist: over an enemy you can see, your look slows down, and while
+        /// you move or turn your aim drifts with them a little. It never turns you on its own
+        /// when you hold still, and it never helps the mouse.
+        Vector2 AimAssist(Vector2 look)
+        {
+            var rm = RoundManager.Instance;
+            Vector3 eye = Cam.transform.position, fwd = Cam.transform.forward;
+            Kid best = null; float bestAngle = Tuning.AimAssistDegrees; Vector3 bestPoint = Vector3.zero;
+            foreach (var k in rm.Kids)
+            {
+                if (k == null || k == kid || !k.Alive || k.Team == kid.Team) continue;
+                Vector3 chest = k.transform.position + Vector3.up * 1.1f;
+                Vector3 to = chest - eye;
+                float d = to.magnitude;
+                if (d > Tuning.AimAssistRange || d < 0.5f) continue;
+                // The cone is a bit wider up close, so a kid right in front of you still counts.
+                float a = Vector3.Angle(fwd, to) - Mathf.Clamp(8f / d, 0f, 4f);
+                if (a > bestAngle) continue;
+                if (Physics.Linecast(eye, chest, out RaycastHit hit, Shapes.ShotMask, QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<Kid>() != k) continue;
+                best = k; bestAngle = a; bestPoint = chest;
+            }
+            if (best == null) return look;
+            look *= Tuning.AimAssistSlowdown;
+            // How much you're doing yourself (turning or moving): the pull is a share of that.
+            float effort = Mathf.Clamp01(look.magnitude / (Tuning.PadLookDegreesPerSecond * 0.3f * Time.deltaTime + 1e-4f))
+                         + (input.MoveX != 0 || input.MoveZ != 0 ? 0.6f : 0f);
+            if (effort <= 0.01f) return look;
+            Vector3 dir = (bestPoint - eye).normalized;
+            float wantYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            float wantPitch = -Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
+            float dy = Mathf.DeltaAngle(yaw, wantYaw), dp = Mathf.DeltaAngle(pitch - recoil, wantPitch);
+            float step = Tuning.AimAssistPull * Mathf.Clamp01(effort) * 10f * Time.deltaTime;   // share of the gap closed this frame
+            look.x += dy * step;
+            look.y -= dp * step;
+            return look;
         }
 
         void UpdateViewToy()

@@ -297,7 +297,7 @@ namespace WaterWars
                 var taker = rm.PickedBy(hero);
                 string label = hero.Name + "\n" + (taker == null ? hero.Class.ToString() : taker == rm.Player ? "YOUR PICK" : "taken by " + taker.DisplayName);
                 GUI.enabled = taker == null || taker == rm.Player;
-                if (GUI.Button(new Rect(r.x + 10 * s, r.y, r.width - 10 * s, r.height), label, btn)) rm.PickHero(rm.Player, hero);
+                if (PadNav.Button(new Rect(r.x + 10 * s, r.y, r.width - 10 * s, r.height), label, btn)) rm.PickHero(rm.Player, hero);
                 GUI.enabled = true;
                 if (r.Contains(Event.current.mousePosition)) hover = hero;
             }
@@ -828,7 +828,7 @@ namespace WaterWars
                     string text = toy.Name + "\n" + (toy.Cost == 0 ? "Free" : "$" + toy.Cost) + (ok ? "" : "  (" + why + ")");
                     var br = new Rect(x, y, colW, btnH);
                     GUI.enabled = ok;
-                    if (GUI.Button(br, text, btn)) rm.BuyToy(k, toy);
+                    if (PadNav.Button(br, text, btn)) rm.BuyToy(k, toy);
                     GUI.enabled = true;
                     if (br.Contains(Event.current.mousePosition)) hoveredToy = toy;
                     y += btnH + 8 * s;
@@ -845,7 +845,7 @@ namespace WaterWars
                 bool ok = rm.CanBuy(k, item, out why);
                 string text = RoundManager.ItemName(item, k) + "\n$" + RoundManager.Cost(item, k) + (ok ? "" : "  (" + why + ")");
                 GUI.enabled = ok;
-                if (GUI.Button(new Rect(r.x + gap + i * (bw + gap), by, bw, 70 * s), text, btn)) rm.Buy(k, item);
+                if (PadNav.Button(new Rect(r.x + gap + i * (bw + gap), by, bw, 70 * s), text, btn)) rm.Buy(k, item);
                 GUI.enabled = true;
                 i++;
             }
@@ -874,14 +874,20 @@ namespace WaterWars
             Fill(r, new Color(0f, 0f, 0f, 0.8f));
             Label(new Rect(r.x, r.y + 10 * s, w, 40 * s), "Paused (the game keeps running)", mid);
             Label(new Rect(r.x, r.y + 60 * s, w, 30 * s), "Mouse sensitivity: " + PlayerController.MouseSensitivity.ToString("0.0"), center);
-            if (GUI.Button(new Rect(r.x + 40 * s, r.y + 100 * s, 170 * s, 50 * s), "Slower", button))
+            if (PadNav.Button(new Rect(r.x + 40 * s, r.y + 100 * s, 170 * s, 50 * s), "Slower", button))
+            {
                 PlayerController.MouseSensitivity = Mathf.Max(0.2f, PlayerController.MouseSensitivity - 0.2f);
-            if (GUI.Button(new Rect(r.xMax - 210 * s, r.y + 100 * s, 170 * s, 50 * s), "Faster", button))
+                PlayerController.PadSensitivity = Mathf.Max(0.3f, PlayerController.PadSensitivity - 0.1f);
+            }
+            if (PadNav.Button(new Rect(r.xMax - 210 * s, r.y + 100 * s, 170 * s, 50 * s), "Faster", button))
+            {
                 PlayerController.MouseSensitivity += 0.2f;
-            if (GUI.Button(new Rect(r.x + 40 * s, r.y + 170 * s, w - 80 * s, 55 * s), "Back to the game", button)) pc.CursorFree = false;
+                PlayerController.PadSensitivity += 0.1f;
+            }
+            if (PadNav.Button(new Rect(r.x + 40 * s, r.y + 170 * s, w - 80 * s, 55 * s), "Back to the game", button)) pc.CursorFree = false;
             // Online, only the host can restart (everyone who joined follows along).
             if (Net.IsClient) Label(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Only the host can restart the match", center);
-            else if (GUI.Button(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Restart the match", button)) GameBootstrap.Restart();
+            else if (PadNav.Button(new Rect(r.x + 40 * s, r.y + 240 * s, w - 80 * s, 55 * s), "Restart the match", button)) GameBootstrap.Restart();
             DrawOnlineButton(new Rect(r.x + 40 * s, r.y + 310 * s, w - 80 * s, 55 * s));
         }
 
@@ -890,7 +896,7 @@ namespace WaterWars
             float w = 360 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.75f, w, 60 * s);
             if (Net.IsClient) Label(r, "Waiting for the host to press Play again", center);
-            else if (GUI.Button(r, "Play again", button)) GameBootstrap.Restart();
+            else if (PadNav.Button(r, "Play again", button)) GameBootstrap.Restart();
         }
 
         // ---- Tab: who's who ------------------------------------------------------------

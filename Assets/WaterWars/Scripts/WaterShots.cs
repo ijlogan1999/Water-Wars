@@ -126,8 +126,7 @@ namespace WaterWars
             // Dye Raid: with the dye nozzle on, the water is your crew's color.
             bool dye = shooter != null && shooter.DyeLoaded;
             Color look = dye ? DyeLook(shooter.Team) : WaterLook;
-            var go = Shapes.Blob("Water", eye, toy.WaterSize, Shapes.WaterMat(look));
-            var glob = go.AddComponent<WaterGlob>();
+            var glob = WaterGlob.TakeToyShot(eye, toy.WaterSize, look);   // reused from earlier shots when it can
             glob.Dye = dye;
             glob.Look = look;
             glob.Shooter = shooter;
@@ -138,6 +137,7 @@ namespace WaterWars
             glob.FalloffStart = toy.FalloffStart;
             glob.Tail = toy.StreamSeconds;
             glob.Begin();
+            glob.Launched();
             return glob;
         }
 
@@ -285,6 +285,44 @@ namespace WaterWars
         /// host is flying for real. It flies the same way but never soaks anyone.
         public bool PictureOnly;
 
+        // ---- Reusing toy shots (a hose fires 10+ a second; making and throwing away that
+        // many objects stutters the game, worst on consoles) ----------------------------
+        static readonly Stack<WaterGlob> spare = new Stack<WaterGlob>();
+        const int MaxSpare = 200;
+        bool pooled, launched;
+
+        /// A toy shot: an old one from the spare pile, or a new one.
+        public static WaterGlob TakeToyShot(Vector3 at, float size, Color look)
+        {
+            while (spare.Count > 0)
+            {
+                var g = spare.Pop();
+                if (g == null) continue;   // destroyed with the map
+                g.transform.SetPositionAndRotation(at, Quaternion.identity);
+                g.transform.localScale = Vector3.one * size;
+                var r = g.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = Shapes.WaterMat(look); r.enabled = true; }
+                g.gameObject.SetActive(true);
+                return g;
+            }
+            var glob = Shapes.Blob("Water", at, size, Shapes.WaterMat(look)).AddComponent<WaterGlob>();
+            glob.pooled = true;
+            return glob;
+        }
+
+        /// Put a used shot back on the spare pile, as good as new.
+        void Release()
+        {
+            if (!pooled || spare.Count >= MaxSpare) { Destroy(gameObject); return; }
+            begun = launched = false;
+            age = traveled = 0f; endAge = -1f;
+            Shooter = null; OnBurst = null; PictureOnly = false; Dye = false; SplashRadius = 0f;
+            Look = WaterShots.WaterLook;
+            if (line != null) line.enabled = false;
+            gameObject.SetActive(false);
+            spare.Push(this);
+        }
+
         const int TailPoints = 8;
         const float MergeMeters = 6f;   // how far out the drawn water lines up with the crosshair
 
@@ -316,9 +354,12 @@ namespace WaterWars
             if (Tail > 0f)
             {
                 muzzle = WaterShots.MuzzleOffset(Shooter);
-                var go = new GameObject("Stream");
-                go.transform.SetParent(transform, false);
-                line = go.AddComponent<LineRenderer>();
+                if (line == null)
+                {
+                    var go = new GameObject("Stream");
+                    go.transform.SetParent(transform, false);
+                    line = go.AddComponent<LineRenderer>();
+                }
                 line.useWorldSpace = true;
                 line.positionCount = TailPoints;
                 line.numCapVertices = 3;
@@ -332,12 +373,17 @@ namespace WaterWars
             }
         }
 
-        void Start()
+        void Start() { Launched(); }
+
+        /// Its first moment in flight: the sound, and telling online friends about it. Toy
+        /// shots call this as they are fired (a reused one gets no second Start); thrown
+        /// things wait for Start, so their final color is known (hot sauce, stink bombs).
+        public void Launched()
         {
+            if (launched) return;
+            launched = true;
             Begin();
             if (Tail > 0f) GameAudio.ToyFired(Shooter, start);   // every computer hears the toy
-            // Online: tell your friends' computers to draw this blob too. (Done here and not
-            // when it is launched, so its final color is known: hot sauce, stink bombs.)
             if (!PictureOnly) Net.Glob(this);
         }
 
@@ -359,7 +405,7 @@ namespace WaterWars
             {
                 // Already landed: let the rest of the stream finish arriving, then go.
                 age += dt;
-                if (age - Tail > endAge) Destroy(gameObject);
+                if (age - Tail > endAge) Release();
                 else Draw();
                 return;
             }
@@ -432,7 +478,7 @@ namespace WaterWars
 
         void Finish()
         {
-            if (Tail <= 0f) { Destroy(gameObject); return; }
+            if (Tail <= 0f) { Release(); return; }
             endAge = age;
             Draw();
         }
